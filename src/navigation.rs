@@ -28,6 +28,17 @@ impl NavigationAction {
     pub fn new_none() -> NavigationAction {
         return NavigationAction { action_type: NavigationActionType::None, from_address_bar: false, https_was_inserted: false };
     }
+
+    pub fn url(&self) -> Url {
+        match &self.action_type {
+            NavigationActionType::None => {
+                //TODO: do I really need the None variant of navigation action? Can't I just return an Option<NavigationAction> where needed?
+                unreachable!();
+            },
+            NavigationActionType::Get(url) => return url.clone(),
+            NavigationActionType::Post(post_data) => return post_data.url.clone(),
+        }
+    }
 }
 
 
@@ -92,6 +103,29 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
     ui_state.currently_loading_page = true;
     ui_state.history.currently_navigating_from_history = false;
     ui::update_history_buttons(ui_state);
+}
+
+
+pub fn navigation_action_from_user(url: &str) -> NavigationAction {
+
+    //we are not parsing the url yet, since parsing it will default to the file:// protocol
+    let mut has_protocol = if let Some(pos) = url.find("://") {
+        let possible_protocol = &url[..pos];
+        !possible_protocol.contains('/')
+    } else {
+        false
+    };
+    if !has_protocol && url.starts_with("about:") {
+        has_protocol = true;
+    }
+
+    let url = if !has_protocol {
+        format!("https://{}", url)
+    } else {
+        url.to_string()
+    };
+
+    return NavigationAction::new_get_from_addressbar(Url::from(&url), !has_protocol);
 }
 
 

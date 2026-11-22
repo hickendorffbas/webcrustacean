@@ -142,17 +142,13 @@ fn main() -> Result<(), String> {
 
     let mut cookie_store = CookieStore { cookies_by_domain: HashMap::new() };
 
-    let start_url = if options.url.is_none() {
-        Url::from(&DEFAULT_LOCATION_TO_LOAD.to_owned())
-    } else {
-        Url::from(options.url.as_ref().unwrap())
-    };
+    let starting_nav_action = navigation::navigation_action_from_user(options.url.as_deref().unwrap_or(DEFAULT_LOCATION_TO_LOAD));
 
     let full_layout_tree = RefCell::from(FullLayout::new_empty());
-    let mut html_parser = HtmlParser::new(start_url.clone());
+    let mut html_parser = HtmlParser::new(starting_nav_action.url());
     let mut task_store: Vec<Task> = Vec::new();
 
-    start_navigate(&NavigationAction::new_get(start_url), &platform, &mut ui_state, &cookie_store, &mut resource_loader, &mut html_parser);
+    start_navigate(&starting_nav_action, &platform, &mut ui_state, &cookie_store, &mut resource_loader, &mut html_parser);
     let navigation_start_instant = Instant::now();
 
 
@@ -402,20 +398,7 @@ fn main() -> Result<(), String> {
                             FocusTarget::AddressBar => {
                                 //TODO: I still don't understand how this interacts with TextInput below. Why only handle enter here?
                                 if keycode.unwrap().name() == "Return" {
-                                    let mut url = ui_state.addressbar.text.clone();
-
-                                    //we are not parsing the url yet, since parsing it will default to the file:// protocol
-                                    let has_protocol = if let Some(pos) = url.find("://") {
-                                        let possible_protocol = &url[..pos];
-                                        !possible_protocol.contains('/')
-                                    } else {
-                                        false
-                                    };
-                                    if !has_protocol {
-                                        url = format!("https://{}", url);
-                                    }
-
-                                    let navigation_action = NavigationAction::new_get_from_addressbar(Url::from(&url), !has_protocol);
+                                    let navigation_action = navigation::navigation_action_from_user(&ui_state.addressbar.text);
                                     start_navigate(&navigation_action, &platform, &mut ui_state, &cookie_store, &mut resource_loader, &mut html_parser);
                                 }
                             },

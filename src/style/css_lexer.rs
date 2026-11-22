@@ -106,6 +106,13 @@ fn lex_css_block(css_iterator: &mut TrackingIterator, tokens: &mut Vec<CssTokenW
 
         match css_iterator.next() {
 
+            '\\' => {
+                last_token_was_whitespace = true;
+                if css_iterator.has_next() {
+                    buffer.push(css_iterator.next());
+                }
+            },
+
             char @ ('{' | '}' | '(' | ')' | '+' | '>' | ',' | ':' | ';' | '~'| '#' | '!' | '&') => {
                 last_token_was_whitespace = false;
 
@@ -151,7 +158,7 @@ fn lex_css_block(css_iterator: &mut TrackingIterator, tokens: &mut Vec<CssTokenW
 
                     tokens.push(make_token(css_iterator, CssToken::Dot));
                 }
-            }
+            },
             ' ' | '\t' | '\n' => {
                 if !buffer.is_empty() {
                     tokens.push(make_token(css_iterator, CssToken::Identifier(buffer.clone())));

@@ -252,3 +252,11 @@ fn test_declaration_in_nested_media_applies_to_parent_selector() {
     assert_eq!(color_rule.selector.elements, vec![(CssCombinator::None, SelectorType::Class, "a".to_owned())]);
     assert_eq!(color_rule.at_rules, Some(vec![AtRule::Media("(max-width:500px)".to_owned())]));
 }
+
+
+#[test]
+fn test_escaped_characters_in_class_selector() {
+    let result = parse_css(r".\!aspect-\[67\/47\] { color: red; }");
+    let color_rule = result.iter().find(|rule| rule.declaration.value.property() == CssProperty::Color).unwrap();
+    assert_eq!(color_rule.selector.elements, vec![(CssCombinator::None, SelectorType::Class, "!aspect-[67/47]".to_owned())]);
+}

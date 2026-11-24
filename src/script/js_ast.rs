@@ -805,7 +805,7 @@ fn access_property(object: JsValue, property: JsValue, js_interpreter: &mut JsIn
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub enum JsAstAssignmentPattern {
     Target(Rc<JsAstExpression>),
-    Object { properties: Vec<(String, JsAstIdentifier)>, rest: Option<JsAstIdentifier> },
+    Object { properties: Vec<JsAstObjectPatternProperty>, rest: Option<JsAstIdentifier> },
     Array(Vec<JsAstIdentifier>),
 }
 impl JsAstAssignmentPattern {
@@ -833,14 +833,24 @@ impl JsAstAssignmentPattern {
                     _ => todo!(), //TODO: some kind of error
                 };
 
-                for (property_name, target) in properties {
-                    let element = access_property(value_to_assign.clone(), JsValue::String(property_name.clone()), js_interpreter);
-                    js_interpreter.set_reference(JsReference::Variable(target.name.clone()), element);
+                for object_pattern_property in properties {
+                    let mut element = access_property(value_to_assign.clone(), JsValue::String(object_pattern_property.property_name.clone()), js_interpreter);
+
+                    match element {
+                        JsValue::Undefined => {
+                            if object_pattern_property.default.is_some() {
+                                element = object_pattern_property.default.as_ref().unwrap().execute(js_interpreter);
+                            }
+                        },
+                        _ => {},
+                    }
+
+                    js_interpreter.set_reference(JsReference::Variable(object_pattern_property.target.name.clone()), element);
                 }
 
                 if let Some(rest_target) = rest {
                     let rest_members = js_object.members.iter()
-                        .filter(|(name, _)| !properties.iter().any(|(property_name, _)| property_name == *name))
+                        .filter(|(name, _)| !properties.iter().any(|pattern| pattern.property_name == **name))
                         .map(|(name, value)| (name.clone(), value.clone()))
                         .collect();
 
@@ -866,6 +876,14 @@ impl JsAstAssignmentPattern {
             },
         }
     }
+}
+
+
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub struct JsAstObjectPatternProperty {
+    pub property_name: String,
+    pub target: JsAstIdentifier,
+    pub default: Option<Rc<JsAstExpression>>,
 }
 
 

@@ -701,7 +701,21 @@ fn convert_left_side_of_assign(current_left_size: JsAstExpression) -> JsAstAssig
 
                 match member {
                     JsAstObjectLiteralMember::Property(JsAstExpression::StringLiteral(property_name), JsAstExpression::Identifier(target)) => {
-                        properties.push((property_name, target));
+                        properties.push(JsAstObjectPatternProperty { property_name, target, default: None });
+                    },
+                    JsAstObjectLiteralMember::Property(JsAstExpression::StringLiteral(property_name), JsAstExpression::Assignment(assignment)) => {
+                        //This means its a destructuring with a default value
+                        match assignment.left {
+                            JsAstAssignmentPattern::Target(target_ast) => {
+                                match target_ast.as_ref() {
+                                    JsAstExpression::Identifier(target) => {
+                                        properties.push(JsAstObjectPatternProperty { property_name, target: target.clone(), default: Some(assignment.right) });
+                                    },
+                                    _ => todo!(), //TODO: should this be an error?
+                                }
+                            },
+                            _ => todo!(), //TODO: should this be an error?
+                        }
                     },
                     JsAstObjectLiteralMember::Spread(JsAstExpression::Identifier(target)) => {
                         rest = Some(target);

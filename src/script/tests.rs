@@ -688,3 +688,8 @@ fn test_array_index_out_of_bounds_is_undefined() {
 fn test_arrow_function_with_rest_parameter() {
     assert_js(r#"var f = (...t) => t[0] + t[1] * t[2]; tester.export(f(1, 2, 3));"#, JsValue::Number(7.0));
 }
+
+#[test]
+fn test_default_value_in_object_destructuring() {
+    assert_js(r#"var {a: x = 5, b: y = 7} = {a: 1}; tester.export(x * 10 + y);"#, JsValue::Number(17.0));
+}

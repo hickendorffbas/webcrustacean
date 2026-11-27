@@ -30,9 +30,16 @@ use crate::network::{
 };
 
 
+struct ActiveJob {
+    receiver: Receiver<JobResult>,
+    follow_up_task: Task,
+    navigation_action: Option<NavigationAction>,
+}
+
+
 pub struct ResourceLoader {
     scheduler: JobScheduler,
-    active_jobs: Vec<(Receiver<JobResult>, Task, Option<NavigationAction>)>, //TODO: should these not live on the job scheduler?
+    active_jobs: Vec<ActiveJob>, //TODO: should these not live on the job scheduler?
 }
 impl ResourceLoader {
     pub fn new() -> ResourceLoader {
@@ -42,18 +49,18 @@ impl ResourceLoader {
 
     pub fn request_text_http_get_text(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task, from_navigation_action: Option<NavigationAction>) {
         let job = self.scheduler.submit_http_get_text_job(url, cookies);
-        self.active_jobs.push((job, task, from_navigation_action));
+        self.active_jobs.push(ActiveJob { receiver: job, follow_up_task: task, navigation_action: from_navigation_action });
     }
 
     pub fn request_text_http_post_text(&mut self, url: &Url, body: String, cookies: HashMap<String, String>,
                                        task: Task, from_navigation_action: Option<NavigationAction>) {
         let job = self.scheduler.submit_http_post_text_job(url, body, cookies);
-        self.active_jobs.push((job, task, from_navigation_action));
+        self.active_jobs.push(ActiveJob { receiver: job, follow_up_task: task, navigation_action: from_navigation_action });
     }
 
     pub fn request_text_http_get_image(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task) {
         let job = self.scheduler.submit_http_get_image_job(url, cookies);
-        self.active_jobs.push((job, task, None));
+        self.active_jobs.push(ActiveJob { receiver: job, follow_up_task: task, navigation_action: None });
     }
 
     pub fn any_jobs_in_progress(&self) -> bool {
@@ -65,7 +72,7 @@ impl ResourceLoader {
 
         let mut finshed_job_result = None;
         let finished_job_position = self.active_jobs.iter_mut().position(|job| {
-            match job.0.try_recv() {
+            match job.receiver.try_recv() {
                 Ok(data) => {
                     finshed_job_result = Some(data);
                     true
@@ -81,7 +88,7 @@ impl ResourceLoader {
             return;
         }
 
-        let (_, mut future_task, from_navigation_action) = self.active_jobs.remove(finished_job_position.unwrap());
+        let mut active_job = self.active_jobs.remove(finished_job_position.unwrap());
 
         match finshed_job_result.unwrap() {
             JobResult::ResourceRequestResultString { value } => {
@@ -96,7 +103,7 @@ impl ResourceLoader {
                             cookie_store.cookies_by_domain.get_mut(&domain).unwrap().insert(new_cookie.0, new_cookie.1);
                         }
 
-                        match &mut future_task.payload {
+                        match &mut active_job.follow_up_task.payload {
                             TaskPayload::ParseJs { source_url: _source_url, script_data } => {
                                 *script_data = body;
                             },
@@ -111,15 +118,15 @@ impl ResourceLoader {
                             }
                         }
 
-                        future_task.ready = true;
-                        task_store.push(future_task);
+                        active_job.follow_up_task.ready = true;
+                        task_store.push(active_job.follow_up_task);
                     },
                     ResourceRequestResult::NotFound { url, method } => {
 
-                        if from_navigation_action.is_some() {
-                            if from_navigation_action.as_ref().unwrap().from_address_bar && from_navigation_action.as_ref().unwrap().https_was_inserted {
+                        if let Some(navigation_action) = &active_job.navigation_action {
+                            if navigation_action.from_address_bar && navigation_action.https_was_inserted {
 
-                                let mut url = match from_navigation_action.unwrap().action_type {
+                                let mut url = match active_job.navigation_action.unwrap().action_type {
                                    NavigationActionType::Get(url) => { url.clone() },
                                    _ => panic!("Invalid state"),
                                 };
@@ -129,19 +136,19 @@ impl ResourceLoader {
 
                                 let cookies = cookie_store.get_for_domain(&url.host);
                                 let new_action = NavigationAction::new_get(url.clone());
-                                self.request_text_http_get_text(&url, cookies, future_task, Some(new_action));
+                                self.request_text_http_get_text(&url, cookies, active_job.follow_up_task, Some(new_action));
                                 return;
                             }
                         }
 
-                        if from_navigation_action.is_some() {
+                        if active_job.navigation_action.is_some() {
 
-                            let url = match from_navigation_action.unwrap().action_type {
+                            let url = match active_job.navigation_action.unwrap().action_type {
                                 NavigationActionType::Get(url) => { url.clone() },
                                 _ => panic!("Invalid state"),
                             };
 
-                            match &mut future_task.payload {
+                            match &mut active_job.follow_up_task.payload {
                                 TaskPayload::StartParseHtml { html } => {
                                     *html = resource_loader::build_not_found_page(&url);
                                 },
@@ -150,8 +157,8 @@ impl ResourceLoader {
                                 }
                             }
 
-                            future_task.ready = true;
-                            task_store.push(future_task);
+                            active_job.follow_up_task.ready = true;
+                            task_store.push(active_job.follow_up_task);
                             return;
                         }
 
@@ -165,8 +172,8 @@ impl ResourceLoader {
 
                         //The html parser might be waiting on this task (for scripts), so we finish it with empty content to let parsing continue
                         //TODO: eventually we should probably send some information back about the network failure
-                        future_task.ready = true;
-                        task_store.push(future_task);
+                        active_job.follow_up_task.ready = true;
+                        task_store.push(active_job.follow_up_task);
                     },
                 }
             },
@@ -189,7 +196,7 @@ impl ResourceLoader {
                     },
                 };
 
-                match &mut future_task.payload {
+                match &mut active_job.follow_up_task.payload {
                     TaskPayload::SetImageOnDomNode { dom_node_id: _, image  } => {
                         *image = Some(Rc::from(image_result));
                     },
@@ -198,8 +205,8 @@ impl ResourceLoader {
                     }
                 }
 
-                future_task.ready = true;
-                task_store.push(future_task);
+                active_job.follow_up_task.ready = true;
+                task_store.push(active_job.follow_up_task);
             },
         }
     }

@@ -80,6 +80,38 @@ pub fn http_post_for_text(url: &Url, body: String, cookies: &HashMap<String, Str
 }
 
 
+#[cfg_attr(debug_assertions, derive(Debug))]
+#[derive(PartialEq)]
+pub enum RedirectError {
+    NonHttpScheme,
+}
+
+
+pub fn next_request_after_redirect(status: u16, location_header: &String, request_url: &Url, request_type: RequestType, body: Option<String>)
+        -> Result<(Url, RequestType, Option<String>), RedirectError> {
+
+    let mut new_url = Url::from_base_url(location_header, Some(request_url));
+
+    if new_url.fragment.is_empty() {
+        new_url.fragment = request_url.fragment.clone();
+    }
+
+    if new_url.scheme != "http" && new_url.scheme != "https" {
+        return Err(RedirectError::NonHttpScheme);
+    }
+
+    let switch_to_get = match (status, &request_type) {
+        (301 | 302 | 303, RequestType::Post) => true,
+        _ => false,
+    };
+
+    if switch_to_get {
+        return Ok((new_url, RequestType::Get, None));
+    }
+    return Ok((new_url, request_type, body));
+}
+
+
 fn http_get(url: &Url, cookies: &HashMap<String, String>) -> Result<Response, Error> {
 
     //TODO: should I cache the client somewhere for performance?

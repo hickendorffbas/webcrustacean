@@ -16,7 +16,7 @@ use image::{
 use crate::navigation::{NavigationAction, NavigationActionType};
 use crate::ui::UIState;
 use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
-use crate::debug::debug_log_warn;
+use crate::debug::{debug_log_info, debug_log_warn};
 use crate::job_scheduler::{
     JobResult,
     JobScheduler,
@@ -27,6 +27,8 @@ use crate::network::{
     http_get_image,
     http_get_text,
     http_post_for_text,
+    next_request_after_redirect,
+    RedirectError,
 };
 
 
@@ -34,6 +36,10 @@ struct ActiveJob {
     receiver: Receiver<JobResult>,
     follow_up_task: Task,
     navigation_action: Option<NavigationAction>,
+    url: Url,
+    request_type: RequestType,
+    body: Option<String>,
+    redirect_count: u8,
 }
 
 
@@ -48,19 +54,26 @@ impl ResourceLoader {
     }
 
     pub fn request_text_http_get_text(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task, from_navigation_action: Option<NavigationAction>) {
-        let job = self.scheduler.submit_http_get_text_job(url, cookies);
-        self.active_jobs.push(ActiveJob { receiver: job, follow_up_task: task, navigation_action: from_navigation_action });
+        self.submit(url.clone(), RequestType::Get, None, false, cookies, task, from_navigation_action, 0);
     }
 
     pub fn request_text_http_post_text(&mut self, url: &Url, body: String, cookies: HashMap<String, String>,
                                        task: Task, from_navigation_action: Option<NavigationAction>) {
-        let job = self.scheduler.submit_http_post_text_job(url, body, cookies);
-        self.active_jobs.push(ActiveJob { receiver: job, follow_up_task: task, navigation_action: from_navigation_action });
+        self.submit(url.clone(), RequestType::Post, Some(body), false, cookies, task, from_navigation_action, 0);
     }
 
     pub fn request_text_http_get_image(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task) {
-        let job = self.scheduler.submit_http_get_image_job(url, cookies);
-        self.active_jobs.push(ActiveJob { receiver: job, follow_up_task: task, navigation_action: None });
+        self.submit(url.clone(), RequestType::Get, None, true, cookies, task, None, 0);
+    }
+
+    fn submit(&mut self, url: Url, request_type: RequestType, body: Option<String>, is_image: bool, cookies: HashMap<String, String>,
+              follow_up_task: Task, navigation_action: Option<NavigationAction>, redirect_count: u8) {
+        let receiver = match (is_image, &request_type) {
+            (true, _) => self.scheduler.submit_http_get_image_job(&url, cookies),
+            (false, RequestType::Get) => self.scheduler.submit_http_get_text_job(&url, cookies),
+            (false, RequestType::Post) => self.scheduler.submit_http_post_text_job(&url, body.clone().unwrap_or_default(), cookies),
+        };
+        self.active_jobs.push(ActiveJob { receiver, follow_up_task, navigation_action, url, request_type, body, redirect_count });
     }
 
     pub fn any_jobs_in_progress(&self) -> bool {
@@ -94,14 +107,7 @@ impl ResourceLoader {
             JobResult::ResourceRequestResultString { value } => {
                 match value {
                     ResourceRequestResult::Success { body, new_cookies, domain } => {
-
-                        //TODO: I think we want to extract cookies in a more centralized place
-                        for new_cookie in new_cookies {
-                            if !cookie_store.cookies_by_domain.contains_key(&domain) {
-                                cookie_store.cookies_by_domain.insert(domain.clone(), HashMap::new());
-                            }
-                            cookie_store.cookies_by_domain.get_mut(&domain).unwrap().insert(new_cookie.0, new_cookie.1);
-                        }
+                        cookie_store.store_for_domain(&domain, new_cookies);
 
                         match &mut active_job.follow_up_task.payload {
                             TaskPayload::ParseJs { source_url: _source_url, script_data } => {
@@ -141,58 +147,68 @@ impl ResourceLoader {
                             }
                         }
 
-                        if active_job.navigation_action.is_some() {
+                        finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &url, &method, task_store);
+                    },
+                    ResourceRequestResult::Redirect { status, location, new_cookies, domain } => {
+                        cookie_store.store_for_domain(&domain, new_cookies);
 
-                            let url = match active_job.navigation_action.unwrap().action_type {
-                                NavigationActionType::Get(url) => { url.clone() },
-                                _ => panic!("Invalid state"),
-                            };
-
-                            match &mut active_job.follow_up_task.payload {
-                                TaskPayload::StartParseHtml { html } => {
-                                    *html = resource_loader::build_not_found_page(&url);
-                                },
-                                _ => {
-                                    panic!("Unsupported task payload for this jobresult");
-                                }
-                            }
-
-                            active_job.follow_up_task.ready = true;
-                            task_store.push(active_job.follow_up_task);
+                        if active_job.redirect_count >= 20 {
+                            debug_log_warn(format!("too many redirects for {}", active_job.url.to_string()));
+                            finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.url,
+                                                         &active_job.request_type, task_store);
                             return;
                         }
 
-                        let method_name = match method {
-                            RequestType::Get => "GET",
-                            RequestType::Post => "POST",
-                        };
+                        match next_request_after_redirect(status, &location, &active_job.url, active_job.request_type, active_job.body) {
+                            Ok((url, request_type, body)) => {
+                                debug_log_info(format!("redirect {} {} -> {}", status, active_job.url.to_string(), url.to_string()));
 
-                        //TODO: send this to some dev-tools console in its own (network) catagory
-                        println!("[NETWORK] could not load {} {}", method_name, url.to_string());
+                                let mut navigation_action = active_job.navigation_action;
+                                if let Some(navigation_action) = &mut navigation_action {
+                                    navigation_action.https_was_inserted = false;
+                                }
 
-                        //The html parser might be waiting on this task (for scripts), so we finish it with empty content to let parsing continue
-                        //TODO: eventually we should probably send some information back about the network failure
-                        active_job.follow_up_task.ready = true;
-                        task_store.push(active_job.follow_up_task);
+                                let cookies = cookie_store.get_for_domain(&url.host);
+                                self.submit(url, request_type, body, false, cookies, active_job.follow_up_task, navigation_action, active_job.redirect_count + 1);
+                            },
+                            Err(RedirectError::NonHttpScheme) => {
+                                debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.url.to_string()));
+                                finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.url,
+                                                             &active_job.request_type, task_store);
+                            },
+                        }
                     },
                 }
             },
             JobResult::ResourceRequestResultImage { value } => {
                 let image_result = match value {
                     ResourceRequestResult::Success { body, new_cookies, domain } => {
-
-                        //TODO: I think we want to extract cookies in a more centralized place
-                        for new_cookie in new_cookies {
-                            if !cookie_store.cookies_by_domain.contains_key(&domain) {
-                                cookie_store.cookies_by_domain.insert(domain.clone(), HashMap::new());
-                            }
-                            cookie_store.cookies_by_domain.get_mut(&domain).unwrap().insert(new_cookie.0, new_cookie.1);
-                        }
-
+                        cookie_store.store_for_domain(&domain, new_cookies);
                         body
                     },
                     ResourceRequestResult::NotFound { .. } => {
                         resource_loader::fallback_image()
+                    },
+                    ResourceRequestResult::Redirect { status, location, new_cookies, domain } => {
+                        cookie_store.store_for_domain(&domain, new_cookies);
+
+                        if active_job.redirect_count >= 20 {
+                            debug_log_warn(format!("too many redirects for {}", active_job.url.to_string()));
+                            resource_loader::fallback_image()
+                        } else {
+                            match next_request_after_redirect(status, &location, &active_job.url, active_job.request_type, active_job.body) {
+                                Ok((url, request_type, body)) => {
+                                    debug_log_info(format!("redirect {} {} -> {}", status, active_job.url.to_string(), url.to_string()));
+                                    let cookies = cookie_store.get_for_domain(&url.host);
+                                    self.submit(url, request_type, body, true, cookies, active_job.follow_up_task, None, active_job.redirect_count + 1);
+                                    return;
+                                },
+                                Err(RedirectError::NonHttpScheme) => {
+                                    debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.url.to_string()));
+                                    resource_loader::fallback_image()
+                                },
+                            }
+                        }
                     },
                 };
 
@@ -213,8 +229,36 @@ impl ResourceLoader {
 }
 
 
+fn finish_text_job_as_not_found(mut follow_up_task: Task, navigation_action: Option<NavigationAction>, url: &Url, method: &RequestType,
+                                task_store: &mut Vec<Task>) {
+    if let Some(navigation_action) = navigation_action {
+        match &mut follow_up_task.payload {
+            TaskPayload::StartParseHtml { html } => {
+                *html = build_not_found_page(&navigation_action.url());
+            },
+            _ => {
+                panic!("Unsupported task payload for this jobresult");
+            }
+        }
+    } else {
+        let method_name = match method {
+            RequestType::Get => "GET",
+            RequestType::Post => "POST",
+        };
+
+        //TODO: send this to some dev-tools console in its own (network) category
+        println!("[NETWORK] could not load {} {}", method_name, url.to_string());
+    }
+
+    //The html parser might be waiting on this task (for scripts), so we finish it with empty content to let parsing continue
+    //TODO: eventually we should probably send some information back about the failure
+    follow_up_task.ready = true;
+    task_store.push(follow_up_task);
+}
+
+
 #[cfg_attr(debug_assertions, derive(Debug))]
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone, Copy)]
 pub enum RequestType {
     Get,
     Post,
@@ -231,6 +275,12 @@ pub enum ResourceRequestResult<T> {
         new_cookies: HashMap<String, CookieEntry>,
         domain: String, //TODO: should this be domain or host?
     },
+    Redirect {
+        status: u16,
+        location: String,
+        new_cookies: HashMap<String, CookieEntry>,
+        domain: String, //TODO: should this be domain or host?
+    }
 }
 
 
@@ -247,6 +297,18 @@ impl CookieStore {
             }
         }
         return cookies;
+    }
+
+    pub fn store_for_domain(&mut self, domain: &String, new_cookies: HashMap<String, CookieEntry>) {
+        let mut domain_entries = self.cookies_by_domain.get_mut(domain);
+        if domain_entries.is_none() {
+            self.cookies_by_domain.insert(domain.clone(), HashMap::new());
+            domain_entries = self.cookies_by_domain.get_mut(domain);
+        }
+
+        for entry in new_cookies {
+            domain_entries.as_mut().unwrap().insert(entry.0, entry.1);
+        }
     }
 }
 

@@ -1,4 +1,6 @@
 use crate::network::url::Url;
+use crate::network::{next_request_after_redirect, RedirectError};
+use crate::resource_loader::RequestType;
 
 
 #[test]
@@ -90,6 +92,30 @@ fn test_url_with_port() {
 }
 
 
+#[test]
+fn test_redirect_relative_location_resolves_against_request_url() {
+    let (url, _, _) = redirect(301, "other/page.html", "https://site.com/a/b/index.html", RequestType::Get, None).unwrap();
+    assert_eq!(url.to_string(), "https://site.com/a/b/other/page.html");
+}
+
+
+#[test]
+fn test_redirect_absolute_location_to_other_host() {
+    let (url, _, _) = redirect(301, "https://www.site.com/ams", "https://site.com/", RequestType::Get, None).unwrap();
+    assert_eq!(url.to_string(), "https://www.site.com/ams");
+}
+
+
+#[test]
+fn test_redirect_keeps_request_fragment_when_location_has_none() {
+    let (url, _, _) = redirect(302, "/new", "https://site.com/old#section", RequestType::Get, None).unwrap();
+    assert_eq!(url.fragment, "section");
+
+    let (url, _, _) = redirect(302, "/new#other", "https://site.com/old#section", RequestType::Get, None).unwrap();
+    assert_eq!(url.fragment, "other");
+}
+
+
 fn build_url(scheme: &str, host: &str, path: &Vec<String>) -> Url {
     return Url { scheme: scheme.to_owned(), host: host.to_owned(), path: path.clone(),
                  username: String::new(), password: String::new(), port: String::new(), query: String::new(), fragment: String::new(), blob: String::new() };
@@ -99,4 +125,10 @@ fn build_url(scheme: &str, host: &str, path: &Vec<String>) -> Url {
 fn build_url_with_query(scheme: &str, host: &str, path: &Vec<String>, query: String) -> Url {
     return Url { scheme: scheme.to_owned(), host: host.to_owned(), path: path.clone(), query,
                  username: String::new(), password: String::new(), port: String::new(), fragment: String::new(), blob: String::new() };
+}
+
+
+fn redirect(status: u16, location: &str, request_url: &str, request_type: RequestType, body: Option<String>)
+        -> Result<(Url, RequestType, Option<String>), RedirectError> {
+    return next_request_after_redirect(status, &String::from(location), &Url::from(&String::from(request_url)), request_type, body);
 }

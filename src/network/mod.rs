@@ -1,10 +1,14 @@
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use chrono::{Duration, Utc};
 use image::RgbaImage;
-use reqwest::blocking::{RequestBuilder, Response};
+use reqwest::blocking::{Client, RequestBuilder, Response};
+use reqwest::header::LOCATION;
+use reqwest::redirect::Policy;
 use reqwest::Error;
 
+use crate::USER_AGENT;
 use crate::network::url::Url;
 use crate::resource_loader::{
     CookieEntry, RequestType, ResourceRequestResult,
@@ -12,6 +16,14 @@ use crate::resource_loader::{
 
 pub mod url;
 #[cfg(test)] mod tests;
+
+
+static HTTP_CLIENT: LazyLock<Client>  = LazyLock::new(|| Client::builder()
+    .user_agent(USER_AGENT)
+    .redirect(Policy::none())
+    .timeout(None)
+    .connect_timeout(std::time::Duration::from_secs(10))
+    .build().unwrap());
 
 
 #[allow(unused)] pub const UA_FIREFOX_UBUNTU: &str = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:141.0) Gecko/20100101 Firefox/141.0";
@@ -28,6 +40,10 @@ pub fn http_get_text(url: &Url, cookies: &HashMap<String, String>) -> ResourceRe
     }
     let response = response.unwrap();
     let new_cookies = extract_new_cookies(&response);
+
+    if let Some((status, location)) = redirect_location(&response) {
+        return ResourceRequestResult::Redirect { status, location, new_cookies, domain: url.host.clone() };
+    }
 
     let text_result = response.text();
 
@@ -49,6 +65,10 @@ pub fn http_get_image(url: &Url, cookies: &HashMap<String, String>) -> ResourceR
     let response = response.unwrap();
     let new_cookies = extract_new_cookies(&response);
 
+    if let Some((status, location)) = redirect_location(&response) {
+        return ResourceRequestResult::Redirect { status, location, new_cookies, domain: url.host.clone() };
+    }
+
     let image_result = image::load_from_memory(&response.bytes().unwrap());
 
     if image_result.is_ok() {
@@ -69,6 +89,11 @@ pub fn http_post_for_text(url: &Url, body: String, cookies: &HashMap<String, Str
     }
     let response = response.unwrap();
     let new_cookies = extract_new_cookies(&response);
+
+    if let Some((status, location)) = redirect_location(&response) {
+        return ResourceRequestResult::Redirect { status, location, new_cookies, domain: url.host.clone() };
+    }
+
     let text_result = response.text();
 
     if text_result.is_ok() {
@@ -113,29 +138,15 @@ pub fn next_request_after_redirect(status: u16, location_header: &String, reques
 
 
 fn http_get(url: &Url, cookies: &HashMap<String, String>) -> Result<Response, Error> {
-
-    //TODO: should I cache the client somewhere for performance?
-    let client = reqwest::blocking::Client::builder()
-        .user_agent(crate::USER_AGENT)
-        .build().unwrap();
-
-    let get_operation = add_cookies(client.get(url.to_string()), cookies);
-    let response = get_operation.send();
-
-    return response;
+    let get_operation = add_cookies(HTTP_CLIENT.get(url.to_string()), cookies);
+    return get_operation.send();
 }
 
 
 fn http_post(url: &Url, body: String, cookies: &HashMap<String, String>) -> Result<Response, Error> {
-
-    //TODO: should I cache the client somewhere for performance?
-    let client = reqwest::blocking::Client::builder()
-        .user_agent(crate::USER_AGENT)
-        .build().unwrap();
-
     let body_len = body.len();
 
-    let response = add_cookies(client.post(url.to_string()).body(body), cookies)
+    let response = add_cookies(HTTP_CLIENT.post(url.to_string()).body(body), cookies)
         .header("Content-Length", body_len.to_string())
         .header("Content-Type", "application/x-www-form-urlencoded")  //TODO: this is not correct for file uploads
         .send();
@@ -153,6 +164,17 @@ fn add_cookies(mut builder: RequestBuilder, cookies: &HashMap<String, String>) -
     }
 
     return builder;
+}
+
+
+fn redirect_location(response: &Response) -> Option<(u16, String)> {
+    let status = response.status().as_u16();
+    if !matches!(status, 301 | 302 | 303 | 307 | 308) {
+        return None;
+    }
+
+    let location = response.headers().get(LOCATION)?.to_str().ok()?;
+    return Some((status, location.to_string()));
 }
 
 

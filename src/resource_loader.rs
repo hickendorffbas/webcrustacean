@@ -15,7 +15,8 @@ use image::{
 
 use crate::dom::PostData;
 use crate::navigation::{NavigationAction, NavigationActionType};
-use crate::ui::UIState;
+use crate::platform::Platform;
+use crate::ui::{self, UIState};
 use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
 use crate::debug::{debug_log_info, debug_log_warn};
 use crate::job_scheduler::{
@@ -37,9 +38,7 @@ struct ActiveJob {
     receiver: Receiver<JobResult>,
     follow_up_task: Task,
     navigation_action: Option<NavigationAction>,
-    url: Url,
-    request_type: RequestType,
-    body: Option<String>,
+    request: Request,
     redirect_count: u8,
 }
 
@@ -55,33 +54,34 @@ impl ResourceLoader {
     }
 
     pub fn request_text_http_get_text(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task, from_navigation_action: Option<NavigationAction>) {
-        self.submit(url.clone(), RequestType::Get, None, false, cookies, task, from_navigation_action, 0);
+        self.submit(Request::get(url.clone()), false, cookies, task, from_navigation_action, 0);
     }
 
     pub fn request_text_http_post_text(&mut self, url: &Url, body: String, cookies: HashMap<String, String>,
                                        task: Task, from_navigation_action: Option<NavigationAction>) {
-        self.submit(url.clone(), RequestType::Post, Some(body), false, cookies, task, from_navigation_action, 0);
+        self.submit(Request::post(url.clone(), body), false, cookies, task, from_navigation_action, 0);
     }
 
     pub fn request_text_http_get_image(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task) {
-        self.submit(url.clone(), RequestType::Get, None, true, cookies, task, None, 0);
+        self.submit(Request::get(url.clone()), true, cookies, task, None, 0);
     }
 
-    fn submit(&mut self, url: Url, request_type: RequestType, body: Option<String>, is_image: bool, cookies: HashMap<String, String>,
-              follow_up_task: Task, navigation_action: Option<NavigationAction>, redirect_count: u8) {
-        let receiver = match (is_image, &request_type) {
-            (true, _) => self.scheduler.submit_http_get_image_job(&url, cookies),
-            (false, RequestType::Get) => self.scheduler.submit_http_get_text_job(&url, cookies),
-            (false, RequestType::Post) => self.scheduler.submit_http_post_text_job(&url, body.clone().unwrap_or_default(), cookies),
+    fn submit(&mut self, request: Request, is_image: bool, cookies: HashMap<String, String>, follow_up_task: Task,
+              navigation_action: Option<NavigationAction>, redirect_count: u8) {
+        let receiver = match (is_image, &request.request_type) {
+            (true, _) => self.scheduler.submit_http_get_image_job(&request.url, cookies),
+            (false, RequestType::Get) => self.scheduler.submit_http_get_text_job(&request.url, cookies),
+            (false, RequestType::Post) => self.scheduler.submit_http_post_text_job(&request.url, request.body.clone().unwrap_or_default(), cookies),
         };
-        self.active_jobs.push(ActiveJob { receiver, follow_up_task, navigation_action, url, request_type, body, redirect_count });
+        self.active_jobs.push(ActiveJob { receiver, follow_up_task, navigation_action, request, redirect_count });
     }
 
     pub fn any_jobs_in_progress(&self) -> bool {
         return self.active_jobs.len() > 0;
     }
 
-    pub fn handle_possible_finished_job(&mut self, task_store: &mut Vec<Task>, cookie_store: &mut CookieStore, ui_state: &mut UIState) {
+    pub fn handle_possible_finished_job(&mut self, platform: &Platform, task_store: &mut Vec<Task>, cookie_store: &mut CookieStore,
+                                        ui_state: &mut UIState) {
         //This method handles max 1 finished job, because we call it each frame this is fine
 
         let mut finshed_job_result = None;
@@ -119,7 +119,7 @@ impl ResourceLoader {
                             },
                             TaskPayload::StartParseHtml { html, url } => {
                                 *html = body;
-                                *url = active_job.url;
+                                *url = active_job.request.url;
                             },
                             _ => {
                                 panic!("Unsupported task payload for this jobresult");
@@ -140,7 +140,8 @@ impl ResourceLoader {
                                 };
 
                                 url.scheme = String::from("http");
-                                ui_state.addressbar.text = url.to_string(); //TODO: I think updating the address should go via a function, to record history etc.
+                                ui_state.addressbar.set_text(platform, url.to_string());
+                                ui::replace_current_history_entry(ui_state, &url);
 
                                 let cookies = cookie_store.get_for_domain(&url.host);
                                 let new_action = NavigationAction::new_get(url.clone());
@@ -155,32 +156,36 @@ impl ResourceLoader {
                         cookie_store.store_for_domain(&domain, new_cookies);
 
                         if active_job.redirect_count >= 20 {
-                            debug_log_warn(format!("too many redirects for {}", active_job.url.to_string()));
-                            finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.url,
-                                                         &active_job.request_type, task_store);
+                            debug_log_warn(format!("too many redirects for {}", active_job.request.url.to_string()));
+                            finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.request.url,
+                                                         &active_job.request.request_type, task_store);
                             return;
                         }
 
-                        match next_request_after_redirect(status, &location, &active_job.url, active_job.request_type, active_job.body) {
-                            Ok((url, request_type, body)) => {
-                                debug_log_info(format!("redirect {} {} -> {}", status, active_job.url.to_string(), url.to_string()));
+                        match next_request_after_redirect(status, &location, &active_job.request) {
+                            Ok(request) => {
+                                debug_log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
 
                                 let mut navigation_action = active_job.navigation_action;
                                 if let Some(navigation_action) = &mut navigation_action {
                                     navigation_action.https_was_inserted = false;
-                                    navigation_action.action_type = match request_type {
-                                        RequestType::Get => NavigationActionType::Get(url.clone()),
-                                        RequestType::Post => NavigationActionType::Post(PostData { url: url.clone(), body: body.clone().unwrap_or_default() }),
+                                    navigation_action.action_type = match request.request_type {
+                                        RequestType::Get => NavigationActionType::Get(request.url.clone()),
+                                        RequestType::Post => NavigationActionType::Post(PostData { url: request.url.clone(),
+                                                                                                   body: request.body.clone().unwrap_or_default() }),
                                     };
+
+                                    ui_state.addressbar.set_text(platform, request.url.to_string());
+                                    ui::replace_current_history_entry(ui_state, &request.url);
                                 }
 
-                                let cookies = cookie_store.get_for_domain(&url.host);
-                                self.submit(url, request_type, body, false, cookies, active_job.follow_up_task, navigation_action, active_job.redirect_count + 1);
+                                let cookies = cookie_store.get_for_domain(&request.url.host);
+                                self.submit(request, false, cookies, active_job.follow_up_task, navigation_action, active_job.redirect_count + 1);
                             },
                             Err(RedirectError::NonHttpScheme) => {
-                                debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.url.to_string()));
-                                finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.url,
-                                                             &active_job.request_type, task_store);
+                                debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
+                                finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.request.url,
+                                                             &active_job.request.request_type, task_store);
                             },
                         }
                     },
@@ -199,18 +204,18 @@ impl ResourceLoader {
                         cookie_store.store_for_domain(&domain, new_cookies);
 
                         if active_job.redirect_count >= 20 {
-                            debug_log_warn(format!("too many redirects for {}", active_job.url.to_string()));
+                            debug_log_warn(format!("too many redirects for {}", active_job.request.url.to_string()));
                             resource_loader::fallback_image()
                         } else {
-                            match next_request_after_redirect(status, &location, &active_job.url, active_job.request_type, active_job.body) {
-                                Ok((url, request_type, body)) => {
-                                    debug_log_info(format!("redirect {} {} -> {}", status, active_job.url.to_string(), url.to_string()));
-                                    let cookies = cookie_store.get_for_domain(&url.host);
-                                    self.submit(url, request_type, body, true, cookies, active_job.follow_up_task, None, active_job.redirect_count + 1);
+                            match next_request_after_redirect(status, &location, &active_job.request) {
+                                Ok(request) => {
+                                    debug_log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
+                                    let cookies = cookie_store.get_for_domain(&request.url.host);
+                                    self.submit(request, true, cookies, active_job.follow_up_task, None, active_job.redirect_count + 1);
                                     return;
                                 },
                                 Err(RedirectError::NonHttpScheme) => {
-                                    debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.url.to_string()));
+                                    debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
                                     resource_loader::fallback_image()
                                 },
                             }
@@ -270,6 +275,24 @@ pub enum RequestType {
     Get,
     Post,
 }
+
+
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub struct Request {
+    pub url: Url,
+    pub request_type: RequestType,
+    pub body: Option<String>,
+}
+impl Request {
+    pub fn get(url: Url) -> Request {
+        return Request { url, request_type: RequestType::Get, body: None };
+    }
+
+    pub fn post(url: Url, body: String) -> Request {
+        return Request { url, request_type: RequestType::Post, body: Some(body) };
+    }
+}
+
 
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub enum ResourceRequestResult<T> {

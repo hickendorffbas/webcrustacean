@@ -3,7 +3,11 @@ use std::sync::LazyLock;
 
 use chrono::{Duration, Utc};
 use image::RgbaImage;
-use reqwest::blocking::{Client, RequestBuilder, Response};
+use reqwest::blocking::{
+    Client,
+    RequestBuilder,
+    Response
+};
 use reqwest::header::LOCATION;
 use reqwest::redirect::Policy;
 use reqwest::Error;
@@ -11,7 +15,10 @@ use reqwest::Error;
 use crate::USER_AGENT;
 use crate::network::url::Url;
 use crate::resource_loader::{
-    CookieEntry, RequestType, ResourceRequestResult,
+    CookieEntry,
+    Request,
+    RequestType,
+    ResourceRequestResult,
 };
 
 pub mod url;
@@ -112,28 +119,27 @@ pub enum RedirectError {
 }
 
 
-pub fn next_request_after_redirect(status: u16, location_header: &String, request_url: &Url, request_type: RequestType, body: Option<String>)
-        -> Result<(Url, RequestType, Option<String>), RedirectError> {
+pub fn next_request_after_redirect(status: u16, location_header: &String, request: &Request) -> Result<Request, RedirectError> {
 
-    let mut new_url = Url::from_base_url(location_header, Some(request_url));
+    let mut new_url = Url::from_base_url(location_header, Some(&request.url));
 
     if new_url.fragment.is_empty() {
-        new_url.fragment = request_url.fragment.clone();
+        new_url.fragment = request.url.fragment.clone();
     }
 
     if new_url.scheme != "http" && new_url.scheme != "https" {
         return Err(RedirectError::NonHttpScheme);
     }
 
-    let switch_to_get = match (status, &request_type) {
+    let switch_to_get = match (status, &request.request_type) {
         (301 | 302 | 303, RequestType::Post) => true,
         _ => false,
     };
 
     if switch_to_get {
-        return Ok((new_url, RequestType::Get, None));
+        return Ok(Request::get(new_url));
     }
-    return Ok((new_url, request_type, body));
+    return Ok(Request { url: new_url, request_type: request.request_type, body: request.body.clone() });
 }
 
 

@@ -162,6 +162,13 @@ pub fn register_in_history(ui_state: &mut UIState, url: &Url) {
 }
 
 
+pub fn replace_current_history_entry(ui_state: &mut UIState, url: &Url) {
+    if let Some(entry) = ui_state.history.list.get_mut(ui_state.history.position) {
+        *entry = url.clone();
+    }
+}
+
+
 pub fn update_history_buttons(ui_state: &mut UIState) {
     ui_state.forward_button.enabled = ui_state.history.list.len() > ui_state.history.position + 1;
     ui_state.back_button.enabled = ui_state.history.position > 0;

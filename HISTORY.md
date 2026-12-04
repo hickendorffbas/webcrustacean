@@ -7,6 +7,7 @@
 - Improved text selection logic
 - Inline styles are now supported
 - External stylesheet are now loaded
+- Redirects are handled a lot better
 
 
 0.8.0

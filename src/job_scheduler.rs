@@ -24,7 +24,7 @@ pub fn get_next_task_id() -> usize { NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed
 pub enum TaskPayload {
     ParseJs { source_url: Url, script_data: String },
     ParseCss { css_data: String },
-    StartParseHtml { html: String },
+    StartParseHtml { html: String, url: Url },
     SetImageOnDomNode { dom_node_id: usize, image: Option<Rc<RgbaImage>>}
 }
 

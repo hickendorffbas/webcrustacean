@@ -29,7 +29,7 @@ static HTTP_CLIENT: LazyLock<Client>  = LazyLock::new(|| Client::builder()
 #[allow(unused)] pub const UA_FIREFOX_UBUNTU: &str = "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:141.0) Gecko/20100101 Firefox/141.0";
 #[allow(unused)] pub const UA_FIREFOX_WINDOWS: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:141.0) Gecko/20100101 Firefox/141.0";
 #[allow(unused)] pub const UA_CHROME_UBUNTU: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36";
-#[allow(unused)] pub const UA_WEBCRUSTACEAN_UBUNTU: &str =  concat!("WebCrustacean ", env!("CARGO_PKG_VERSION"));
+#[allow(unused)] pub const UA_WEBCRUSTACEAN_UBUNTU: &str = concat!("WebCrustacean ", env!("CARGO_PKG_VERSION"));
 
 
 pub fn http_get_text(url: &Url, cookies: &HashMap<String, String>) -> ResourceRequestResult<String>  {

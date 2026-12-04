@@ -13,6 +13,7 @@ use image::{
     RgbaImage
 };
 
+use crate::dom::PostData;
 use crate::navigation::{NavigationAction, NavigationActionType};
 use crate::ui::UIState;
 use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
@@ -116,8 +117,9 @@ impl ResourceLoader {
                             TaskPayload::ParseCss { css_data } => {
                                 *css_data = body;
                             },
-                            TaskPayload::StartParseHtml { html } => {
+                            TaskPayload::StartParseHtml { html, url } => {
                                 *html = body;
+                                *url = active_job.url;
                             },
                             _ => {
                                 panic!("Unsupported task payload for this jobresult");
@@ -166,6 +168,10 @@ impl ResourceLoader {
                                 let mut navigation_action = active_job.navigation_action;
                                 if let Some(navigation_action) = &mut navigation_action {
                                     navigation_action.https_was_inserted = false;
+                                    navigation_action.action_type = match request_type {
+                                        RequestType::Get => NavigationActionType::Get(url.clone()),
+                                        RequestType::Post => NavigationActionType::Post(PostData { url: url.clone(), body: body.clone().unwrap_or_default() }),
+                                    };
                                 }
 
                                 let cookies = cookie_store.get_for_domain(&url.host);
@@ -233,8 +239,9 @@ fn finish_text_job_as_not_found(mut follow_up_task: Task, navigation_action: Opt
                                 task_store: &mut Vec<Task>) {
     if let Some(navigation_action) = navigation_action {
         match &mut follow_up_task.payload {
-            TaskPayload::StartParseHtml { html } => {
+            TaskPayload::StartParseHtml { html, url: payload_url } => {
                 *html = build_not_found_page(&navigation_action.url());
+                *payload_url = url.clone();
             },
             _ => {
                 panic!("Unsupported task payload for this jobresult");

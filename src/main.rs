@@ -53,7 +53,6 @@ use crate::navigation::{
     progress_html_parser,
     start_navigate
 };
-use crate::network::url::Url;
 use crate::renderer::render;
 use crate::resource_loader::{CookieStore, ResourceLoader};
 use crate::script::{
@@ -176,9 +175,9 @@ fn main() -> Result<(), String> {
                         let styles = css_parser::parse_css(&css_tokens);
                         html_parser.document.style_context.author_sheet.extend(styles);
                     },
-                    TaskPayload::StartParseHtml { html } => {
+                    TaskPayload::StartParseHtml { html, url } => {
                         //TODO: we probably want to get the url from some browsing context, not directly from the UI
-                        html_parser.start(html.clone(), Url::from(&ui_state.addressbar.text));
+                        html_parser.start(html.clone(), url.clone());
 
                     },
                     TaskPayload::SetImageOnDomNode { dom_node_id, image } => {

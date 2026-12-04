@@ -74,7 +74,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
                 ui::register_in_history(ui_state, &url);
             }
 
-            let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new() });
+            let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new(), url: url.clone() });
             html_parser.reset(url.clone());
             html_parser.state = ParserState::WaitingForContent { task_id: future_task.id };
             resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), future_task, Some(navigation_action.clone()));
@@ -90,7 +90,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
                 ui::register_in_history(ui_state, &post_data.url);
             }
 
-            let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new() });
+            let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new(), url: post_data.url.clone() });
             html_parser.reset(post_data.url.clone());
             html_parser.state = ParserState::WaitingForContent { task_id: future_task.id };
             resource_loader.request_text_http_post_text(&post_data.url, post_data.body.clone(), cookie_store.get_for_domain(&post_data.url.host),

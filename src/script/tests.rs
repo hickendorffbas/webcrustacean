@@ -693,3 +693,8 @@ fn test_arrow_function_with_rest_parameter() {
 fn test_default_value_in_object_destructuring() {
     assert_js(r#"var {a: x = 5, b: y = 7} = {a: 1}; tester.export(x * 10 + y);"#, JsValue::Number(17.0));
 }
+
+#[test]
+fn test_number_smaller_than_undefined_is_false() {
+    assert_js(r#"var o = {}; tester.export(5 < o.missing);"#, JsValue::Boolean(false));
+}

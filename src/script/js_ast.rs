@@ -633,55 +633,31 @@ impl JsAstBinOp {
             },
             JsBinOp::Bigger => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => { return JsValue::Boolean(left_number > right_number); },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
+                if let (JsValue::String(left_string), JsValue::String(right_string)) = (&left_val, &right_val) {
+                    return JsValue::Boolean(left_string > right_string);
                 }
+                return JsValue::Boolean(left_val.to_number() > right_val.to_number());
             },
             JsBinOp::BiggerOrEqual => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => { return JsValue::Boolean(left_number >= right_number); },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
+                if let (JsValue::String(left_string), JsValue::String(right_string)) = (&left_val, &right_val) {
+                    return JsValue::Boolean(left_string >= right_string);
                 }
+                return JsValue::Boolean(left_val.to_number() >= right_val.to_number());
             },
             JsBinOp::Smaller => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => { return JsValue::Boolean(left_number < right_number); },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
+                if let (JsValue::String(left_string), JsValue::String(right_string)) = (&left_val, &right_val) {
+                    return JsValue::Boolean(left_string < right_string);
                 }
+                return JsValue::Boolean(left_val.to_number() < right_val.to_number());
             },
             JsBinOp::SmallerOrEqual => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => { return JsValue::Boolean(left_number <= right_number); },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
+                if let (JsValue::String(left_string), JsValue::String(right_string)) = (&left_val, &right_val) {
+                    return JsValue::Boolean(left_string <= right_string);
                 }
+                return JsValue::Boolean(left_val.to_number() <= right_val.to_number());
             },
             JsBinOp::In => {
                 let right_val = self.right.execute(js_interpreter);

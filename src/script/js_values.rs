@@ -45,6 +45,16 @@ impl JsValue {
             JsValue::Address(_) => todo!(), //TODO: implement
         };
     }
+
+    pub fn to_number(self) -> f64 {
+        return match self {
+            JsValue::Number(num) => { num },
+            JsValue::String(_) => todo!(), //TODO: Parse the string as a number in a js correct way
+            JsValue::Boolean(bool) => { if bool { 1.0 } else { 0.0 } },
+            JsValue::Address(_) => todo!(), //TODO: converting to a number has a series of steps, like checking valueOf()
+            JsValue::Undefined => { f64::NAN },
+        }
+    }
 }
 
 

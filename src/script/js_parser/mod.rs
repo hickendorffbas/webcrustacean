@@ -795,6 +795,7 @@ fn parse_object_literal(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Pa
             }
         }
 
+        let mut shorthand_for_property = None;
         if let Some(keyword_name) = keyword_token_as_property_name(&tokens[parser_state.cursor].token) {
             parser_state.next();
             current_property_expression = JsAstExpression::StringLiteral(keyword_name);
@@ -803,6 +804,7 @@ fn parse_object_literal(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Pa
                 JsToken::Identifier(property_name) => {
                     parser_state.next();
                     current_property_expression = JsAstExpression::StringLiteral(property_name.clone());
+                    shorthand_for_property = Some(property_name.clone());
                 },
                 JsToken::LiteralString(property_name) => {
                     parser_state.next();
@@ -839,8 +841,19 @@ fn parse_object_literal(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Pa
                 first = false;
                 continue;
             },
+            JsToken::Comma | JsToken::CloseBrace => {
+
+                if shorthand_for_property.is_none() {
+                    todo!(); //TODO: this should be an error, shorthand is not allowed for this form
+                }
+
+                let ident = JsAstIdentifier { name: shorthand_for_property.unwrap() };
+                members.push(JsAstObjectLiteralMember::Property(current_property_expression, JsAstExpression::Identifier(ident)));
+                first = false;
+                continue;
+            },
             _ => {
-                todo!(); //TODO: handle the case where a shorthand is used (i.e. {a} to mean { a : a })
+                todo!(); //TODO: probably an error
             },
         }
 

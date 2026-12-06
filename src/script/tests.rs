@@ -708,3 +708,8 @@ fn test_number_as_object_key() {
 fn test_const_declaration_in_for_of_loop() {
     assert_js(r#"var s = 0; for (const x of [1, 2, 3]) { s = s * 10 + x; } tester.export(s);"#, JsValue::Number(123.0));
 }
+
+#[test]
+fn test_shorthand_properties_in_object_literal_and_destructuring() {
+    assert_js(r#"var a = 3; var b = 4; var f = ({ a, b }) => a * 10 + b; tester.export(f({ b, a }));"#, JsValue::Number(34.0));
+}

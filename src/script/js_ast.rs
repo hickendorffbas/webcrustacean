@@ -1149,7 +1149,10 @@ impl JsAstExpression {
                             JsValue::Address(left_address) => {
                                 match property {
                                     JsValue::Number(index) => {
-                                        return Some(JsReference::Index { object_address: left_address, index: index as usize })
+                                        return match js_interpreter.get_from_heap(left_address) {
+                                            JsHeapObject::Object(_) => Some(JsReference::Property { object_address: left_address, member: property.to_js_string() }),
+                                            JsHeapObject::Array(_) => Some(JsReference::Index { object_address: left_address, index: index as usize }),
+                                        }
                                     },
                                     JsValue::String(_) | JsValue::Boolean(_) | JsValue::Undefined => {
                                         return Some(JsReference::Property { object_address: left_address, member: property.to_js_string() })

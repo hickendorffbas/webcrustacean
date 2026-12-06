@@ -698,3 +698,8 @@ fn test_default_value_in_object_destructuring() {
 fn test_number_smaller_than_undefined_is_false() {
     assert_js(r#"var o = {}; tester.export(5 < o.missing);"#, JsValue::Boolean(false));
 }
+
+#[test]
+fn test_number_as_object_key() {
+    assert_js(r#"var o = {}; o[57] = 1; o[57] = o[57] + 6; tester.export(o["57"]);"#, JsValue::Number(7.0));
+}

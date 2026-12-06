@@ -351,70 +351,27 @@ impl JsAstBinOp {
             JsBinOp::Plus => {
                 let right_val = self.right.execute(js_interpreter);
 
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => {
-                                return JsValue::Number(left_number + right_number);
-                            },
-                            _ => { todo!(); }
-                        }
-                    },
-                    JsValue::String(left_string) => {
-                        match right_val {
-                            JsValue::String(right_string) => {
-                                return JsValue::String(left_string + &right_string);
-                            },
-                            _ => { todo!(); }
-                        }
-                    }
-                    _ => { todo!() }
-                }
+                return if matches!(left_val, JsValue::String(_)) || matches!(right_val, JsValue::String(_)) {
+                    JsValue::String(left_val.to_js_string() + right_val.to_js_string().as_str())
+                } else {
+                    JsValue::Number(left_val.to_number() + right_val.to_number())
+                };
             },
             JsBinOp::Minus => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => {
-                                return JsValue::Number(left_number - right_number);
-                            },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
-                }
+                return JsValue::Number(left_val.to_number() - right_val.to_number());
             },
             JsBinOp::Times => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => {
-                                return JsValue::Number(left_number * right_number);
-                            },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
-                }
+                return JsValue::Number(left_val.to_number() * right_val.to_number());
             },
             JsBinOp::Divide => {
                 let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => {
-                                return JsValue::Number(left_number / right_number);
-                            },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
-                }
+                return JsValue::Number(left_val.to_number() / right_val.to_number());
+            },
+            JsBinOp::Remainder => {
+                let right_val = self.right.execute(js_interpreter);
+                return JsValue::Number(left_val.to_number() % right_val.to_number());
             },
             JsBinOp::PropertyAccess => {
                 let property = if self.is_dot_property_access {
@@ -689,21 +646,6 @@ impl JsAstBinOp {
                                                                                                           //      from setting it (so we can also show stack etc.)
                         return JsValue::Undefined;
                     }
-                }
-            },
-            JsBinOp::Remainder => {
-                let right_val = self.right.execute(js_interpreter);
-
-                match left_val {
-                    JsValue::Number(left_number) => {
-                        match right_val {
-                            JsValue::Number(right_number) => {
-                                return JsValue::Number(left_number % right_number);
-                            },
-                            _ => { todo!() }
-                        }
-                    },
-                    _ => { todo!() }
                 }
             },
             JsBinOp::NullishCoalescing => {

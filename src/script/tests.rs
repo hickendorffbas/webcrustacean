@@ -713,3 +713,9 @@ fn test_const_declaration_in_for_of_loop() {
 fn test_shorthand_properties_in_object_literal_and_destructuring() {
     assert_js(r#"var a = 3; var b = 4; var f = ({ a, b }) => a * 10 + b; tester.export(f({ b, a }));"#, JsValue::Number(34.0));
 }
+
+#[test]
+fn test_number_times_undefined_is_nan() {
+    // NaN is the only value not equal to itself, this avoids needing isNaN().
+    assert_js(r#"var o = {}; var x = 1 * o.missing; tester.export(x !== x);"#, JsValue::Boolean(true));
+}

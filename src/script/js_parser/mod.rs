@@ -7,6 +7,9 @@ use crate::script::js_console;
 use crate::script::js_lexer::{JsToken, JsTokenWithLocation};
 
 
+mod patterns;
+
+
 struct ParserState {
     cursor: usize,  //cursor points at the next token to read
     number_of_tokens: usize,
@@ -293,8 +296,8 @@ fn pratt_parse_expression(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut 
             JsToken::Assign => {
                 parser_state.next();
 
-                let assign_left = convert_left_side_of_assign(lhs); //TODO: this will convert destructuring patterns, but that might not be allowed here
-                                                                    //      but instead only in declaration (where we now already support it)
+                let assign_left = patterns::expression_to_assignment_pattern(lhs); //TODO: this will convert destructuring patterns, but that might not be allowed
+                                                                                   //      here but instead only in declaration (where we now already support it)
 
                 let rhs = pratt_parse_expression(tokens, parser_state, right_bp, true)?;
                 lhs = JsAstExpression::Assignment(JsAstAssign { left: assign_left, right: Rc::from(rhs) });
@@ -666,74 +669,6 @@ fn parse_expression_prefix(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut
         },
         _ => todo!(),
     }
-}
-
-
-fn convert_left_side_of_assign(current_left_size: JsAstExpression) -> JsAstAssignmentPattern {
-    return match current_left_size {
-        JsAstExpression::ArrayLiteral(literal) => {
-            let mut targets = Vec::new();
-
-            for item in literal.elements {
-                match item {
-                    JsAstArrayLiteralMember::Normal(js_ast_expression) => {
-                        match js_ast_expression {
-                            JsAstExpression::Identifier(target) => {
-                                targets.push(target);
-                            },
-                            _ => {
-                                todo!(); //TODO: some kind of error
-                            }
-                        }
-                    },
-                    JsAstArrayLiteralMember::Spread(_) => {
-                        todo!(); //TODO: implement
-                    }
-                }
-            }
-            JsAstAssignmentPattern::Array(targets)
-        }
-        JsAstExpression::ObjectLiteral(literal) => {
-            let mut properties = Vec::new();
-            let mut rest = None;
-
-            for member in literal.members {
-                if rest.is_some() {
-                    todo!(); //TODO: some kind of error (the rest element has to be the last one)
-                }
-
-                match member {
-                    JsAstObjectLiteralMember::Property(JsAstExpression::StringLiteral(property_name), JsAstExpression::Identifier(target)) => {
-                        properties.push(JsAstObjectPatternProperty { property_name, target, default: None });
-                    },
-                    JsAstObjectLiteralMember::Property(JsAstExpression::StringLiteral(property_name), JsAstExpression::Assignment(assignment)) => {
-                        //This means its a destructuring with a default value
-                        match assignment.left {
-                            JsAstAssignmentPattern::Target(target_ast) => {
-                                match target_ast.as_ref() {
-                                    JsAstExpression::Identifier(target) => {
-                                        properties.push(JsAstObjectPatternProperty { property_name, target: target.clone(), default: Some(assignment.right) });
-                                    },
-                                    _ => todo!(), //TODO: should this be an error?
-                                }
-                            },
-                            _ => todo!(), //TODO: should this be an error?
-                        }
-                    },
-                    JsAstObjectLiteralMember::Spread(JsAstExpression::Identifier(target)) => {
-                        rest = Some(target);
-                    },
-                    _ => {
-                        todo!(); //TODO: some kind of error
-                    }
-                }
-            }
-            JsAstAssignmentPattern::Object { properties, rest }
-        },
-        _ => {
-            JsAstAssignmentPattern::Target(Rc::from(current_left_size))
-        },
-    };
 }
 
 
@@ -1145,10 +1080,10 @@ fn parse_function_parameters(tokens: &Vec<JsTokenWithLocation>, parser_state: &m
                 JsAstAssignmentPattern::Target(Rc::from(JsAstExpression::Identifier(JsAstIdentifier { name: ident.clone() })))
             },
             JsToken::OpenBrace => {
-                convert_left_side_of_assign(parse_object_literal(tokens, parser_state)?)
+                patterns::expression_to_assignment_pattern(parse_object_literal(tokens, parser_state)?)
             },
             JsToken::OpenBracket => {
-                convert_left_side_of_assign(parse_array_literal(tokens, parser_state)?)
+                patterns::expression_to_assignment_pattern(parse_array_literal(tokens, parser_state)?)
             },
             JsToken::CloseParenthesis => {
                 if !has_rest_operator {
@@ -1461,7 +1396,7 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
                 parser_state.next();
 
                 let expression = pratt_parse_expression(tokens, parser_state, 0, true)?;
-                let left_side = convert_left_side_of_assign(declared_item);
+                let left_side = patterns::expression_to_assignment_pattern(declared_item);
                 let assignment = Some(JsAstAssign { left: left_side, right: Rc::from(expression) });
                 declarations.push(JsAstDeclaration { variable: None, assignment, decl_type });
 

@@ -36,6 +36,7 @@ pub enum ParseErrorType {
     IdentierExpected,
     ExpectedEndOfArgumentList,
     UnexpectedToken,
+    MissingInitializerInConst,
 }
 impl ParseError {
     fn error_message(&self) -> String {
@@ -44,10 +45,12 @@ impl ParseError {
             ParseErrorType::IdentierExpected => format!("Identifier expected at {}:{} ({})", self.line, self.character, self.url.to_string()),
             ParseErrorType::ExpectedEndOfArgumentList => format!("Expected end of argument list at {}:{} ({})", self.line, self.character, self.url.to_string()),
             ParseErrorType::UnexpectedToken => format!("Unexpected character at {}:{} ({})", self.line, self.character, self.url.to_string()),
+            ParseErrorType::MissingInitializerInConst => format!("Missing initializer in const declaration at {}:{} ({})", self.line, self.character, self.url.to_string()),
         }
     }
     fn error_for_token(error_type: ParseErrorType, tokens: &Vec<JsTokenWithLocation>, parser_state: &ParserState) -> ParseError {
-        let (line, character) = if error_type == ParseErrorType::EOF {
+        let points_at_previous_token = matches!(error_type, ParseErrorType::EOF | ParseErrorType::MissingInitializerInConst);
+        let (line, character) = if points_at_previous_token {
             (tokens[parser_state.cursor - 1].line, tokens[parser_state.cursor - 1].character)
         } else {
             (tokens[parser_state.cursor].line, tokens[parser_state.cursor].character)
@@ -1470,10 +1473,10 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
                 break;
             },
             Some(JsToken::Comma) => {
-                parser_state.next();
                 if decl_type == DeclType::Const {
-                    todo!(); //TODO: its an error to not assign a const a value
+                    return ParseResult::Err(ParseError::error_for_token(ParseErrorType::MissingInitializerInConst, tokens, parser_state));
                 }
+                parser_state.next();
                 let js_ast_identifier = match declared_item {
                     JsAstExpression::Identifier(js_ast_identifier) => js_ast_identifier,
                     _ => {
@@ -1484,8 +1487,10 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
                 continue;
             },
             _ => {
-                if decl_type == DeclType::Const {
-                    todo!(); //TODO: its an error to not assign a const a value
+                let followed_by_in_or_of = matches!(next_token, Some(JsToken::KeyWordIn)) || matches!(next_token, Some(JsToken::Identifier(ident)) if ident == "of");
+
+                if decl_type == DeclType::Const && !followed_by_in_or_of {
+                    return ParseResult::Err(ParseError::error_for_token(ParseErrorType::MissingInitializerInConst, tokens, parser_state));
                 }
                 let js_ast_identifier = match declared_item {
                     JsAstExpression::Identifier(js_ast_identifier) => js_ast_identifier,

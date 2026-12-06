@@ -703,3 +703,8 @@ fn test_number_smaller_than_undefined_is_false() {
 fn test_number_as_object_key() {
     assert_js(r#"var o = {}; o[57] = 1; o[57] = o[57] + 6; tester.export(o["57"]);"#, JsValue::Number(7.0));
 }
+
+#[test]
+fn test_const_declaration_in_for_of_loop() {
+    assert_js(r#"var s = 0; for (const x of [1, 2, 3]) { s = s * 10 + x; } tester.export(s);"#, JsValue::Number(123.0));
+}

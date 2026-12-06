@@ -40,6 +40,7 @@ pub enum ParseErrorType {
     ExpectedEndOfArgumentList,
     UnexpectedToken,
     MissingInitializerInConst,
+    RestElementMustBeLast,
 }
 impl ParseError {
     fn error_message(&self) -> String {
@@ -49,6 +50,7 @@ impl ParseError {
             ParseErrorType::ExpectedEndOfArgumentList => format!("Expected end of argument list at {}:{} ({})", self.line, self.character, self.url.to_string()),
             ParseErrorType::UnexpectedToken => format!("Unexpected character at {}:{} ({})", self.line, self.character, self.url.to_string()),
             ParseErrorType::MissingInitializerInConst => format!("Missing initializer in const declaration at {}:{} ({})", self.line, self.character, self.url.to_string()),
+            ParseErrorType::RestElementMustBeLast => format!("Rest element must be the last element at {}:{} ({})", self.line, self.character, self.url.to_string()),
         }
     }
     fn error_for_token(error_type: ParseErrorType, tokens: &Vec<JsTokenWithLocation>, parser_state: &ParserState) -> ParseError {
@@ -294,10 +296,9 @@ fn pratt_parse_expression(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut 
             },
 
             JsToken::Assign => {
-                parser_state.next();
+                let assign_left = patterns::expression_to_assignment_pattern(tokens, parser_state, lhs)?;
 
-                let assign_left = patterns::expression_to_assignment_pattern(lhs); //TODO: this will convert destructuring patterns, but that might not be allowed
-                                                                                   //      here but instead only in declaration (where we now already support it)
+                expect(tokens, parser_state, JsToken::Assign)?;
 
                 let rhs = pratt_parse_expression(tokens, parser_state, right_bp, true)?;
                 lhs = JsAstExpression::Assignment(JsAstAssign { left: assign_left, right: Rc::from(rhs) });

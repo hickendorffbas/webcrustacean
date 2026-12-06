@@ -176,9 +176,10 @@ pub(super) fn pattern_as_identifier(pattern: &JsAstAssignmentPattern) -> Option<
 }
 
 
-pub(super) fn expression_to_assignment_pattern(current_left_size: JsAstExpression) -> JsAstAssignmentPattern {
+pub(super) fn expression_to_assignment_pattern(tokens: &Vec<JsTokenWithLocation>, parser_state: &ParserState,
+                                               expression: JsAstExpression) -> ParseResult<JsAstAssignmentPattern> {
 
-    return match current_left_size {
+    return match expression {
         JsAstExpression::ArrayLiteral(literal) => {
             let mut targets = Vec::new();
 
@@ -199,7 +200,7 @@ pub(super) fn expression_to_assignment_pattern(current_left_size: JsAstExpressio
                     }
                 }
             }
-            JsAstAssignmentPattern::Array(targets)
+            ParseResult::Ok(JsAstAssignmentPattern::Array(targets))
         }
         JsAstExpression::ObjectLiteral(literal) => {
             let mut properties = Vec::new();
@@ -207,7 +208,7 @@ pub(super) fn expression_to_assignment_pattern(current_left_size: JsAstExpressio
 
             for member in literal.members {
                 if rest.is_some() {
-                    todo!(); //TODO: some kind of error (the rest element has to be the last one)
+                    return ParseResult::Err(ParseError::error_for_token(ParseErrorType::RestElementMustBeLast, tokens, parser_state));
                 }
 
                 match member {
@@ -236,10 +237,10 @@ pub(super) fn expression_to_assignment_pattern(current_left_size: JsAstExpressio
                     }
                 }
             }
-            JsAstAssignmentPattern::Object { properties, rest }
+            ParseResult::Ok(JsAstAssignmentPattern::Object { properties, rest })
         },
         _ => {
-            JsAstAssignmentPattern::Target(Rc::from(current_left_size))
+            ParseResult::Ok(JsAstAssignmentPattern::Target(Rc::from(expression)))
         },
     };
 }

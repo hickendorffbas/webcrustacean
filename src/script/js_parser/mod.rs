@@ -1075,16 +1075,6 @@ fn parse_function_parameters(tokens: &Vec<JsTokenWithLocation>, parser_state: &m
         };
 
         let pattern = match &tokens[parser_state.cursor].token {
-            JsToken::Identifier(ident) => {
-                parser_state.next();
-                JsAstAssignmentPattern::Target(Rc::from(JsAstExpression::Identifier(JsAstIdentifier { name: ident.clone() })))
-            },
-            JsToken::OpenBrace => {
-                patterns::expression_to_assignment_pattern(parse_object_literal(tokens, parser_state)?)
-            },
-            JsToken::OpenBracket => {
-                patterns::expression_to_assignment_pattern(parse_array_literal(tokens, parser_state)?)
-            },
             JsToken::CloseParenthesis => {
                 if !has_rest_operator {
                     parser_state.next();
@@ -1093,9 +1083,7 @@ fn parse_function_parameters(tokens: &Vec<JsTokenWithLocation>, parser_state: &m
                     todo!(); //TODO: some kind of error
                 }
             },
-            _ => {
-                todo!(); //TODO: some kind of error
-            }
+            _ => patterns::parse_binding_pattern(tokens, parser_state)?,
         };
 
         let default = match &tokens[parser_state.cursor].token {
@@ -1371,19 +1359,7 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
     loop {
         if parser_state.has_ended() { return ParseResult::Err(ParseError::error_for_token(ParseErrorType::EOF, tokens, parser_state)) };
 
-        let declared_item = match &tokens[parser_state.cursor].token {
-            JsToken::Identifier(ident) => {
-                parser_state.next();
-                JsAstExpression::Identifier(JsAstIdentifier { name: ident.clone() })
-            },
-            JsToken::OpenBrace => {
-                parse_object_literal(tokens, parser_state)?
-            },
-            JsToken::OpenBracket => {
-                parse_array_literal(tokens, parser_state)?
-            },
-             _ => todo!(),
-        };
+        let pattern = patterns::parse_binding_pattern(tokens, parser_state)?;
 
         let next_token = if parser_state.has_ended() {
             None
@@ -1396,8 +1372,7 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
                 parser_state.next();
 
                 let expression = pratt_parse_expression(tokens, parser_state, 0, true)?;
-                let left_side = patterns::expression_to_assignment_pattern(declared_item);
-                let assignment = Some(JsAstAssign { left: left_side, right: Rc::from(expression) });
+                let assignment = Some(JsAstAssign { left: pattern, right: Rc::from(expression) });
                 declarations.push(JsAstDeclaration { variable: None, assignment, decl_type });
 
                 if !parser_state.has_ended() && tokens[parser_state.cursor].token == JsToken::Comma {
@@ -1412,8 +1387,8 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
                     return ParseResult::Err(ParseError::error_for_token(ParseErrorType::MissingInitializerInConst, tokens, parser_state));
                 }
                 parser_state.next();
-                let js_ast_identifier = match declared_item {
-                    JsAstExpression::Identifier(js_ast_identifier) => js_ast_identifier,
+                let js_ast_identifier = match patterns::pattern_as_identifier(&pattern) {
+                    Some(ident) => ident,
                     _ => {
                         todo!(); //TODO: this should be an error (we have something like a destructuring pattern but no assignment)
                     }
@@ -1427,8 +1402,8 @@ fn parse_declaration(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Parse
                 if decl_type == DeclType::Const && !followed_by_in_or_of {
                     return ParseResult::Err(ParseError::error_for_token(ParseErrorType::MissingInitializerInConst, tokens, parser_state));
                 }
-                let js_ast_identifier = match declared_item {
-                    JsAstExpression::Identifier(js_ast_identifier) => js_ast_identifier,
+                let js_ast_identifier = match patterns::pattern_as_identifier(&pattern) {
+                    Some(ident) => ident,
                     _ => {
                         todo!(); //TODO: this should be an error (we have something like a destructuring pattern but no assignment)
                     }

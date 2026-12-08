@@ -159,6 +159,21 @@ fn lex_css_block(css_iterator: &mut TrackingIterator, tokens: &mut Vec<CssTokenW
                     tokens.push(make_token(css_iterator, CssToken::Dot));
                 }
             },
+            quote @ ('"' | '\'') => {
+                last_token_was_whitespace = false;
+
+                //TODO: strings should become a string literal token, for now we lex like this so we at least don't interpret the symbols in it.
+                buffer.push(quote);
+                while css_iterator.has_next() {
+                    let char = css_iterator.next();
+                    buffer.push(char);
+                    if char == '\\' && css_iterator.has_next() {
+                        buffer.push(css_iterator.next());
+                    } else if char == quote {
+                        break;
+                    }
+                }
+            },
             ' ' | '\t' | '\n' => {
                 if !buffer.is_empty() {
                     tokens.push(make_token(css_iterator, CssToken::Identifier(buffer.clone())));

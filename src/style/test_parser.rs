@@ -260,3 +260,11 @@ fn test_escaped_characters_in_class_selector() {
     let color_rule = result.iter().find(|rule| rule.declaration.value.property() == CssProperty::Color).unwrap();
     assert_eq!(color_rule.selector.elements, vec![(CssCombinator::None, SelectorType::Class, "!aspect-[67/47]".to_owned())]);
 }
+
+
+#[test]
+fn test_special_characters_in_string_do_not_end_the_rule() {
+    let result = parse_css(r#".a { --x: "@}"; } .b { color: red; }"#);
+    let color_rule = result.iter().find(|rule| rule.declaration.value.property() == CssProperty::Color).unwrap();
+    assert_eq!(color_rule.selector.elements, vec![(CssCombinator::None, SelectorType::Class, "b".to_owned())]);
+}

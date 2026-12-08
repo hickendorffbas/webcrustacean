@@ -8,7 +8,7 @@ use reqwest::blocking::{
     RequestBuilder,
     Response
 };
-use reqwest::header::LOCATION;
+use reqwest::header::{CONTENT_TYPE, LOCATION};
 use reqwest::redirect::Policy;
 use reqwest::Error;
 
@@ -52,10 +52,12 @@ pub fn http_get_text(url: &Url, cookies: &HashMap<String, String>) -> ResourceRe
         return ResourceRequestResult::Redirect { status, location, new_cookies, domain: url.host.clone() };
     }
 
+    let mime_type = read_mime_type(&response);
+
     let text_result = response.text();
 
     if text_result.is_ok() {
-        return ResourceRequestResult::Success{ body: text_result.unwrap(), new_cookies: new_cookies , domain: url.host.clone() };
+        return ResourceRequestResult::Success{ body: text_result.unwrap(), new_cookies: new_cookies , domain: url.host.clone(), mime_type };
     } else {
         //TODO: I think this should be a different kind of error, since we did find the page
         return ResourceRequestResult::NotFound { url: url.clone(), method: RequestType::Get };
@@ -79,7 +81,8 @@ pub fn http_get_image(url: &Url, cookies: &HashMap<String, String>) -> ResourceR
     let image_result = image::load_from_memory(&response.bytes().unwrap());
 
     if image_result.is_ok() {
-        return ResourceRequestResult::Success{ body: image_result.unwrap().to_rgba8(), new_cookies: new_cookies, domain: url.host.clone() };
+        return ResourceRequestResult::Success{ body: image_result.unwrap().to_rgba8(), new_cookies: new_cookies,
+                                               domain: url.host.clone(), mime_type: None };
     } else {
         //TODO: I think this should be a different kind of error, since we did find the image
         return ResourceRequestResult::NotFound { url: url.clone(), method: RequestType::Get };
@@ -101,14 +104,23 @@ pub fn http_post_for_text(url: &Url, body: String, cookies: &HashMap<String, Str
         return ResourceRequestResult::Redirect { status, location, new_cookies, domain: url.host.clone() };
     }
 
+    let mime_type = read_mime_type(&response);
+
     let text_result = response.text();
 
     if text_result.is_ok() {
-        return ResourceRequestResult::Success{ body: text_result.unwrap(), new_cookies: new_cookies, domain: url.host.clone() };
+        return ResourceRequestResult::Success{ body: text_result.unwrap(), new_cookies: new_cookies, domain: url.host.clone(), mime_type };
     } else {
         //TODO: I think this should be a different kind of error, since we did find the page
         return ResourceRequestResult::NotFound { url: url.clone(), method: RequestType::Post }
     }
+}
+
+
+fn read_mime_type(response: &Response) -> Option<String> {
+    let content_type = response.headers().get(CONTENT_TYPE).and_then(|t| t.to_str().ok()).map(String::from);
+    let mime_type = content_type.map(|t| t.split(';').next().unwrap().trim().to_ascii_lowercase());
+    return mime_type;
 }
 
 

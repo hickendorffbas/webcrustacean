@@ -444,7 +444,7 @@ impl Url {
         if last_path_part.is_none() {
             return None;
         }
-        let dot_position = last_path_part.unwrap().find('.');
+        let dot_position = last_path_part.unwrap().rfind('.');
         if dot_position.is_none() {
             return None;
         }

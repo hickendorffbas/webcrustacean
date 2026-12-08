@@ -107,7 +107,7 @@ impl ResourceLoader {
         match finshed_job_result.unwrap() {
             JobResult::ResourceRequestResultString { value } => {
                 match value {
-                    ResourceRequestResult::Success { body, new_cookies, domain } => {
+                    ResourceRequestResult::Success { body, new_cookies, domain, mime_type } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
 
                         match &mut active_job.follow_up_task.payload {
@@ -115,7 +115,12 @@ impl ResourceLoader {
                                 *script_data = body;
                             },
                             TaskPayload::ParseCss { css_data } => {
-                                *css_data = body;
+                                if mime_type.is_none() || mime_type.unwrap() == "text/css" {
+                                    *css_data = body;
+                                } else {
+                                    //TODO: log a warning in the devtools
+                                    *css_data = String::new();
+                                }
                             },
                             TaskPayload::StartParseHtml { html, url } => {
                                 *html = body;
@@ -193,7 +198,7 @@ impl ResourceLoader {
             },
             JobResult::ResourceRequestResultImage { value } => {
                 let image_result = match value {
-                    ResourceRequestResult::Success { body, new_cookies, domain } => {
+                    ResourceRequestResult::Success { body, new_cookies, domain, mime_type: _ } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
                         body
                     },
@@ -304,6 +309,7 @@ pub enum ResourceRequestResult<T> {
         body: T,
         new_cookies: HashMap<String, CookieEntry>,
         domain: String, //TODO: should this be domain or host?
+        mime_type: Option<String>,
     },
     Redirect {
         status: u16,
@@ -357,7 +363,8 @@ pub fn load_text(url: &Url, request_type: RequestType, body: Option<String>, coo
 
     if url.scheme == "about" {
         if request_type == RequestType::Get {
-            return ResourceRequestResult::Success { body: build_about_page(&url), new_cookies: HashMap::new(), domain: url.host.clone() };
+            return ResourceRequestResult::Success { body: build_about_page(&url), new_cookies: HashMap::new(),
+                                                    domain: url.host.clone(), mime_type: Some("text/html".to_string()) };
         } else {
             todo!(); //TODO: report some kind of non-crashing error
         }
@@ -372,7 +379,8 @@ pub fn load_text(url: &Url, request_type: RequestType, body: Option<String>, coo
                 return ResourceRequestResult::NotFound { url: url.clone(), method: request_type };
             }
 
-            return ResourceRequestResult::Success { body: read_result.unwrap(), new_cookies: HashMap::new(), domain: url.host.clone() };
+            return ResourceRequestResult::Success { body: read_result.unwrap(), new_cookies: HashMap::new(),
+                                                    domain: url.host.clone(), mime_type: mime_type_from_file_extension(url) };
         } else {
             todo!(); //TODO: report some kind of non-crashing error
         }
@@ -384,6 +392,18 @@ pub fn load_text(url: &Url, request_type: RequestType, body: Option<String>, coo
     };
 
     return file_content_result;
+}
+
+
+fn mime_type_from_file_extension(url: &Url) -> Option<String> {
+    let mime_type = match url.file_extension()?.as_str() {
+        "html" => "text/html",
+        "css" => "text/css",
+        "js" => "text/javascript",
+        "txt" => "text/plain",
+        _ => return None,
+    };
+    return Some(mime_type.to_owned());
 }
 
 
@@ -455,19 +475,19 @@ pub fn load_image(url: &Url, cookies: &HashMap<String, String>) -> ResourceReque
             panic!("decoding the image failed"); //TODO: we need to handle this in a better way
         };
 
-        return ResourceRequestResult::Success { body: dyn_image.to_rgba8(), new_cookies: HashMap::new(), domain: url.host.clone() };
+        return ResourceRequestResult::Success { body: dyn_image.to_rgba8(), new_cookies: HashMap::new(), domain: url.host.clone(), mime_type: None };
     }
 
     let extension = url.file_extension();
     if extension.is_some() && extension.unwrap() == "svg".to_owned() {
         //svg is currently not implemented
         debug_log_warn(format!("Svg's are not supported currently: {}", url.to_string()));
-        return ResourceRequestResult::Success {  body: fallback_image(), new_cookies: HashMap::new(), domain: url.host.clone() };
+        return ResourceRequestResult::Success {  body: fallback_image(), new_cookies: HashMap::new(), domain: url.host.clone(), mime_type: None };
     }
     if url.scheme == "data".to_owned() {
         //data scheme is currently not implemented
         debug_log_warn(format!("the data: scheme is not supported currently: {}", url.to_string()));
-        return ResourceRequestResult::Success {  body: fallback_image(), new_cookies: HashMap::new(), domain: url.host.clone() };
+        return ResourceRequestResult::Success {  body: fallback_image(), new_cookies: HashMap::new(), domain: url.host.clone(), mime_type: None };
     }
 
     #[cfg(debug_assertions)] println!("loading {}", url.to_string()); //TODO: debug mode should have a more general way of logging all HTTP request/responses

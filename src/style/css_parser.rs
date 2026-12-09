@@ -251,6 +251,11 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
     while token_iterator.peek().is_some() {
         match &token_iterator.peek().unwrap().css_token {
             CssToken::OpenBrace => {
+                if next_combinator != CssCombinator::None || next_selector_type != SelectorType::Name {
+                    //We are still pending an element for this to be a valid selector in this case, but it was not there
+                    current_selector_valid = false;
+                }
+
                 if !selector_elements.is_empty() || nesting_selector_seen {
                     selector_elements.reverse();
                     if current_selector_valid {
@@ -262,6 +267,11 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
             },
             CssToken::Comma => {
                 token_iterator.next();
+
+                if next_combinator != CssCombinator::None || next_selector_type != SelectorType::Name {
+                    //We are still pending an element for this to be a valid selector in this case, but it was not there
+                    current_selector_valid = false;
+                }
 
                 if !selector_elements.is_empty() || nesting_selector_seen {
                     selector_elements.reverse();
@@ -277,6 +287,8 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
                 parsing_pseudoelement = false;
                 whitespace_seen = false;
                 nesting_selector_seen = false;
+                next_combinator = CssCombinator::None;
+                next_selector_type = SelectorType::Name;
             },
             CssToken::Identifier(ident) | CssToken::Function(ident) => {
                 token_iterator.next();
@@ -287,6 +299,7 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
                     }
 
                     current_pseudoclasses.as_mut().unwrap().push(ident.clone());
+                    parsing_pseudoclass = false;
                 } else if parsing_pseudoelement {
                     let elem = match ident.as_str() {
                         "before" => Some(PseudoElement::Before),

@@ -268,3 +268,14 @@ fn test_special_characters_in_string_do_not_end_the_rule() {
     let color_rule = result.iter().find(|rule| rule.declaration.value.property() == CssProperty::Color).unwrap();
     assert_eq!(color_rule.selector.elements, vec![(CssCombinator::None, SelectorType::Class, "b".to_owned())]);
 }
+
+
+#[test]
+fn test_selector_after_functional_pseudoclass_is_not_a_pseudoclass() {
+    let result = parse_css("li:has(.a)+.b { color: red; }");
+    let color_rule = result.iter().find(|rule| rule.declaration.value.property() == CssProperty::Color).unwrap();
+    assert_eq!(color_rule.selector.elements, vec![
+        (CssCombinator::NextSibling, SelectorType::Class, "b".to_owned()),
+        (CssCombinator::None, SelectorType::Name, "li".to_owned()),
+    ]);
+}

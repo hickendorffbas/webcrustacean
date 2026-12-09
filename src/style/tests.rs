@@ -111,3 +111,28 @@ fn test_resolve_display_with_multiple_keywords() {
 
     assert_eq!(resolved_styles.display(), Display::Inline); //For now multiple values don't work yet, so we fallback to the default (but without crashing)
 }
+
+
+#[test]
+fn test_general_sibling_combinator_matches_later_sibling() {
+    let document_node_id = 0;
+    let parent_node_id = get_next_test_id();
+    let h1_node_id = get_next_test_id();
+    let p_node_id = get_next_test_id();
+    let parent_node = Rc::new(RefCell::from(make_element_node(parent_node_id, document_node_id, "div".to_owned())));
+    let h1_node = Rc::new(RefCell::from(make_element_node(h1_node_id, parent_node_id, "h1".to_owned())));
+    let p_node = Rc::new(RefCell::from(make_element_node(p_node_id, parent_node_id, "p".to_owned())));
+    parent_node.borrow_mut().children.push(Rc::clone(&h1_node));
+    parent_node.borrow_mut().children.push(Rc::clone(&p_node));
+
+    let mut all_dom_nodes = HashMap::new();
+    all_dom_nodes.insert(parent_node_id, Rc::clone(&parent_node));
+    all_dom_nodes.insert(h1_node_id, Rc::clone(&h1_node));
+    all_dom_nodes.insert(p_node_id, Rc::clone(&p_node));
+
+    let tokens = css_lexer::lex_css("h1 ~ p { color: red; }", 1, 1);
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: css_parser::parse_css(&tokens) };
+    let resolved_styles = resolve_full_styles_for_dom_node(&p_node, &all_dom_nodes, &style_context);
+
+    assert_eq!(resolved_styles.color(), Color::new(255, 0, 0));
+}

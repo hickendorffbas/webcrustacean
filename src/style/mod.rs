@@ -339,8 +339,22 @@ fn check_selector_for_match(selector: &Selector, starting_idx: usize, node_being
                 }
             },
             CssCombinator::GeneralSibling => {
-                //TODO: this will generate a set, apply the same kind of recursion as for descendent
-                todo!(); //TODO: implement
+                let parent_id = node_being_checked.borrow().parent_id;
+                if parent_id == 0 {
+                    return false;
+                }
+                let parent_node = all_dom_nodes.get(&parent_id).unwrap();
+                let own_id = node_being_checked.borrow().internal_id;
+
+                for sibling in parent_node.borrow().children.iter() {
+                    if sibling.borrow().internal_id == own_id {
+                        return false;
+                    }
+                    if check_selector_for_match(selector, current_idx+1, sibling, all_dom_nodes) {
+                        return true;
+                    }
+                }
+                panic!("Node needs to be a child of its own parent");
             },
             CssCombinator::Child => {
                 let parent_id = node_being_checked.borrow().parent_id;

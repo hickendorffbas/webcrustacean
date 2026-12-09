@@ -125,7 +125,7 @@ impl Platform {
         self.canvas.draw_rect(rect).expect("error drawing square");
     }
 
-    pub fn render_image(&mut self, image: &RgbaImage, x: f32, y: f32) {
+    pub fn render_image(&mut self, image: &RgbaImage, x: f32, y: f32, width: f32, height: f32) {
         let texture_creator = self.canvas.texture_creator(); //TODO: reuse the texture creator for the canvas by storing it on the context?
 
         let raw_pixels = image.as_raw();
@@ -134,7 +134,7 @@ impl Platform {
         texture.update(None, &raw_pixels, (image.width() * 4) as usize).unwrap();
         texture.set_blend_mode(BlendMode::Blend);
 
-        self.canvas.copy(&texture, None, Some(SdlRect::new(x as i32, y as i32, image.width(), image.height()))).expect("error rendering image");
+        self.canvas.copy(&texture, None, Some(SdlRect::new(x as i32, y as i32, width as u32, height as u32))).expect("error rendering image");
     }
 
     pub fn save_screenshot(&self, file_path: &str) -> Result<(), String> {

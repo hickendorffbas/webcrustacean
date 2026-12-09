@@ -662,8 +662,12 @@ fn set_css_boxes_for_node_without_children(node: &mut LayoutNode, top_left_x: f3
             }
         },
         LayoutNodeContent::ImageLayoutNode(image_layout_node) => {
-            image_layout_node.css_box =
-                CssBox { x: top_left_x, y: top_left_y, width: image_layout_node.image.width() as f32, height: image_layout_node.image.height() as f32 };
+            let width = node.from_dom_node.as_ref().unwrap().borrow().get_attribute_value("width")
+                            .and_then(|w| w.parse::<f32>().ok()).unwrap_or(image_layout_node.image.width() as f32);
+            let height = node.from_dom_node.as_ref().unwrap().borrow().get_attribute_value("height")
+                            .and_then(|w| w.parse::<f32>().ok()).unwrap_or(image_layout_node.image.height() as f32);
+
+            image_layout_node.css_box = CssBox { x: top_left_x, y: top_left_y, width, height };
         },
         LayoutNodeContent::ButtonLayoutNode(button_node) => {
             let dom_node = node.from_dom_node.as_ref().unwrap().borrow();

@@ -31,6 +31,7 @@ pub enum CssToken {
     And,
     Comma,
     Colon,
+    DoubleColon,
     Hash,
     ExclamationMark,
 
@@ -113,7 +114,7 @@ fn lex_css_block(css_iterator: &mut TrackingIterator, tokens: &mut Vec<CssTokenW
                 }
             },
 
-            char @ ('{' | '}' | '(' | ')' | '+' | '>' | ',' | ':' | ';' | '~'| '#' | '!' | '&') => {
+            char @ ('{' | '}' | '(' | ')' | '+' | '>' | ',' | ';' | '~' | '#' | '!' | '&') => {
                 last_token_was_whitespace = false;
 
                 if char == '(' && !buffer.is_empty() {
@@ -134,7 +135,6 @@ fn lex_css_block(css_iterator: &mut TrackingIterator, tokens: &mut Vec<CssTokenW
                     '+' => tokens.push(make_token(css_iterator, CssToken::Plus)),
                     '>' => tokens.push(make_token(css_iterator, CssToken::Greater)),
                     ',' => tokens.push(make_token(css_iterator, CssToken::Comma)),
-                    ':' => tokens.push(make_token(css_iterator, CssToken::Colon)),
                     ';' => tokens.push(make_token(css_iterator, CssToken::Semicolon)),
                     '~' => tokens.push(make_token(css_iterator, CssToken::Tilde)),
                     '#' => tokens.push(make_token(css_iterator, CssToken::Hash)),
@@ -144,6 +144,20 @@ fn lex_css_block(css_iterator: &mut TrackingIterator, tokens: &mut Vec<CssTokenW
                     _ => {
                         panic!("invalid state");
                     }
+                }
+            },
+            ':' => {
+                if !buffer.is_empty() {
+                    tokens.push(make_token(css_iterator, CssToken::Identifier(buffer.clone())));
+                    buffer.clear();
+                }
+
+                last_token_was_whitespace = false;
+                if css_iterator.peek() == Some(&':') {
+                    css_iterator.next();
+                    tokens.push(make_token(css_iterator, CssToken::DoubleColon));
+                } else {
+                    tokens.push(make_token(css_iterator, CssToken::Colon));
                 }
             },
             '.' => {

@@ -1,6 +1,5 @@
 goals for 0.9.0:
        - testing, and fixing crashes
-       - handle redirects better. Its seems reqwest follows them, but our url bar does not update etc. we want to follow them ourselves
 
 
 goals for 0.10.0:
@@ -9,13 +8,13 @@ goals for 0.10.0:
               - at least use the "bundled" feature of sdl
        - parallel download of stylesheets and script
        - extremely basic dev console. All errors that we cannot fix go there (js errors / css errors etc)
-
+       - stop excessive cpu usage when idling
+       - scrolling
+              - we cull to soon now (check with long page of text paragraphs)
 
 
 other things (later versions):
        - exceptions in javascript (generating them, and catching them)
        - implement more box layout css options
-       - scrolling
-              - we cull to soon now (check with long page of text paragraphs)
        - make the timeings feature work again / better (i.e. averages etc.)
        - switch to winit?

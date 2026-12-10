@@ -369,20 +369,13 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
             }
             CssToken::Colon => {
                 token_iterator.next();
-
-                if token_iterator.peek().is_some() {
-                    match &token_iterator.peek().unwrap().css_token {
-                        CssToken::Colon => {  //double colon should actually be a diffent token I think
-                            token_iterator.next();
-                            parsing_pseudoelement = true;
-                            parsing_pseudoclass = false;
-                        },
-                        _ => {
-                            parsing_pseudoclass = true;
-                            parsing_pseudoelement = false;
-                        }
-                    }
-                }
+                parsing_pseudoclass = true;
+                parsing_pseudoelement = false;
+            },
+            CssToken::DoubleColon => {
+                token_iterator.next();
+                parsing_pseudoelement = true;
+                parsing_pseudoclass = false;
             },
             CssToken::OpenParenthesis => {
                 token_iterator.next();

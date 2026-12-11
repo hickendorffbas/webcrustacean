@@ -136,3 +136,33 @@ fn test_general_sibling_combinator_matches_later_sibling() {
 
     assert_eq!(resolved_styles.color(), Color::new(255, 0, 0));
 }
+
+
+#[test]
+fn test_first_child_pseudoclass_matches_only_first_element_child() {
+    //TODO: we eventually want to express these nodes as html, and just parse them, that will make the tests easier to read
+    let document_node_id = 0;
+    let ul_node_id = get_next_test_id();
+    let first_li_node_id = get_next_test_id();
+    let second_li_node_id = get_next_test_id();
+    let ul_node = Rc::new(RefCell::from(make_element_node(ul_node_id, document_node_id, "ul".to_owned())));
+    let whitespace_node = Rc::new(RefCell::from(ElementDomNode::new_with_text("\n".to_owned(), None)));
+    let first_li_node = Rc::new(RefCell::from(make_element_node(first_li_node_id, ul_node_id, "li".to_owned())));
+    let second_li_node = Rc::new(RefCell::from(make_element_node(second_li_node_id, ul_node_id, "li".to_owned())));
+    ul_node.borrow_mut().children.push(Rc::clone(&whitespace_node));
+    ul_node.borrow_mut().children.push(Rc::clone(&first_li_node));
+    ul_node.borrow_mut().children.push(Rc::clone(&second_li_node));
+
+    let mut all_dom_nodes = HashMap::new();
+    all_dom_nodes.insert(ul_node_id, Rc::clone(&ul_node));
+    all_dom_nodes.insert(first_li_node_id, Rc::clone(&first_li_node));
+    all_dom_nodes.insert(second_li_node_id, Rc::clone(&second_li_node));
+
+    let tokens = css_lexer::lex_css("li:first-child { color: red; }", 1, 1);
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: css_parser::parse_css(&tokens) };
+    let first_li_styles = resolve_full_styles_for_dom_node(&first_li_node, &all_dom_nodes, &style_context);
+    let second_li_styles = resolve_full_styles_for_dom_node(&second_li_node, &all_dom_nodes, &style_context);
+
+    assert_eq!(first_li_styles.color(), Color::new(255, 0, 0));
+    assert_ne!(second_li_styles.color(), Color::new(255, 0, 0));
+}

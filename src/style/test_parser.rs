@@ -280,12 +280,3 @@ fn test_selector_after_functional_pseudoclass_is_not_a_pseudoclass() {
         (CssCombinator::None, SelectorType::Name, "li".to_owned()),
     ]);
 }
-
-
-#[test]
-fn test_selector_with_only_pseudoclasses_is_dropped() {
-    let result = parse_css(":hover, .a { color: red; }");
-    let color_rules: Vec<_> = result.iter().filter(|rule| rule.declaration.value.property() == CssProperty::Color).collect();
-    assert!(color_rules.iter().all(|rule| rule.selector.elements.iter().any(|(_, selector_type, _)| *selector_type != SelectorType::PseudoClass)));
-    assert!(color_rules.iter().any(|rule| rule.selector.elements == vec![(CssCombinator::None, SelectorType::Class, "a".to_owned())]));
-}

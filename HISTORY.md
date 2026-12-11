@@ -8,6 +8,7 @@
 - Inline styles are now supported
 - External stylesheet are now loaded
 - Redirects are handled a lot better
+- Support several css pseudoclasses now
 
 
 0.8.0

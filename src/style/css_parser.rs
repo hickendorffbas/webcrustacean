@@ -254,11 +254,6 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
                     current_selector_valid = false;
                 }
 
-                //TODO: remove once unknown pseudoclasses no longer match, for now we need to stop every pseudoclass from applying
-                if !nesting_selector_seen && selector_elements.iter().all(|(_, selector_type, _)| *selector_type == SelectorType::PseudoClass) {
-                    current_selector_valid = false;
-                }
-
                 if !selector_elements.is_empty() || nesting_selector_seen {
                     selector_elements.reverse();
                     if current_selector_valid {
@@ -273,11 +268,6 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
 
                 if next_combinator != CssCombinator::None || next_selector_type != SelectorType::Name {
                     //We are still pending an element for this to be a valid selector in this case, but it was not there
-                    current_selector_valid = false;
-                }
-
-                //TODO: remove once unknown pseudoclasses no longer match, for now we need to stop every pseudoclass from applying
-                if !nesting_selector_seen && selector_elements.iter().all(|(_, selector_type, _)| *selector_type == SelectorType::PseudoClass) {
                     current_selector_valid = false;
                 }
 

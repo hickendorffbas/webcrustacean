@@ -319,7 +319,9 @@ fn check_selector_for_match(selector: &Selector, starting_idx: usize, node_being
                     }
                 },
                 SelectorType::PseudoClass => {
-                    //TODO: implement
+                    if !pseudoclass_matches(selector_part, &node_being_checked_borr, all_dom_nodes) {
+                        return false
+                    }
                 },
             }
         }
@@ -405,4 +407,28 @@ fn check_selector_for_match(selector: &Selector, starting_idx: usize, node_being
     }
 
     return true;
+}
+
+
+fn pseudoclass_matches(pseudoclass_name: &String, node: &ElementDomNode, all_dom_nodes: &HashMap<usize, Rc<RefCell<ElementDomNode>>>) -> bool {
+    if node.name.is_none() {
+        return false;
+    }
+
+    match pseudoclass_name.to_ascii_lowercase().as_str() {
+        "root" => return node.parent_id == 0,
+        "first-child" => node.siblings(all_dom_nodes, true).first().is_some_and(|first| first.borrow().internal_id == node.internal_id),
+        "last-child" => node.siblings(all_dom_nodes, true).last().is_some_and(|last| last.borrow().internal_id == node.internal_id),
+        "only-child" => node.siblings(all_dom_nodes, true).len() == 1,
+        "empty" => {
+            node.children.iter().all(|child| {
+                child.borrow().name.is_none() && child.borrow().text.is_some() && child.borrow().text.as_ref().unwrap().text_content.is_empty()
+            })
+        },
+        "link" | "any-link" => {
+            node.name == Some(String::from("a")) && node.get_attribute_value("href").is_some()
+        },
+
+        _ => return false,
+    }
 }

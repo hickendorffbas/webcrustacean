@@ -328,6 +328,20 @@ impl ElementDomNode {
         }
     }
 
+    pub fn siblings(&self, all_dom_nodes: &HashMap<usize, Rc<RefCell<ElementDomNode>>>, only_named: bool) -> Vec<Rc<RefCell<ElementDomNode>>> {
+        //NOTE: this includes the node itself
+
+        if self.parent_id == 0 {
+            //The root has no siblings
+            return Vec::new();
+        }
+        let parent = all_dom_nodes.get(&self.parent_id).unwrap();
+        if only_named {
+            return parent.borrow().children.iter().filter(|c| c.borrow().name.is_some()).cloned().collect();
+        }
+        return parent.borrow().children.clone();
+    }
+
     pub fn new(name: String) -> ElementDomNode {
         return Self::new_private(Some(name), None);
 

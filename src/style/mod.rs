@@ -50,7 +50,7 @@ pub struct StyleRule {
 impl StyleRule {
     fn make_for_tag_name(tag_name: &str, value: CssPropertyValue) -> StyleRule {
         return StyleRule { selector: Selector { elements: vec![(CssCombinator::None, SelectorType::Name, tag_name.to_owned())],
-                                                pseudoclasses: None, pseudoelement: None },
+                                                pseudoelement: None },
                            declaration: Declaration { value, important: false }, at_rules: None }
     }
 }
@@ -81,6 +81,7 @@ pub enum SelectorType {
     Name,
     Id,
     Class,
+    PseudoClass,
 }
 
 
@@ -88,7 +89,6 @@ pub enum SelectorType {
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct Selector {
     pub elements: Vec<(CssCombinator, SelectorType, String)>, //Note: the elements are in reverse order, to make evaluating them more performant
-    #[allow(unused)] pub pseudoclasses: Option<Vec<String>>,  //TODO: use
     #[allow(unused)] pub pseudoelement: Option<PseudoElement>,  //TODO: use
 }
 
@@ -317,6 +317,9 @@ fn check_selector_for_match(selector: &Selector, starting_idx: usize, node_being
                     if !any_class_match {
                         return false;
                     }
+                },
+                SelectorType::PseudoClass => {
+                    //TODO: implement
                 },
             }
         }

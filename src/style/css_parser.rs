@@ -239,9 +239,7 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
     let mut selector_elements = Vec::new();
     let mut next_combinator = CssCombinator::None;
     let mut next_selector_type = SelectorType::Name;
-    let mut parsing_pseudoclass = false;
     let mut parsing_pseudoelement = false;
-    let mut current_pseudoclasses = None;
     let mut current_pseudoelement = None;
     let mut current_selector_valid = true;
     let mut whitespace_seen = false;
@@ -256,10 +254,15 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
                     current_selector_valid = false;
                 }
 
+                //TODO: remove once unknown pseudoclasses no longer match, for now we need to stop every pseudoclass from applying
+                if !nesting_selector_seen && selector_elements.iter().all(|(_, selector_type, _)| *selector_type == SelectorType::PseudoClass) {
+                    current_selector_valid = false;
+                }
+
                 if !selector_elements.is_empty() || nesting_selector_seen {
                     selector_elements.reverse();
                     if current_selector_valid {
-                        selectors.push(Selector { elements: selector_elements, pseudoclasses: current_pseudoclasses, pseudoelement: current_pseudoelement });
+                        selectors.push(Selector { elements: selector_elements, pseudoelement: current_pseudoelement });
                     }
                 }
 
@@ -273,17 +276,20 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
                     current_selector_valid = false;
                 }
 
+                //TODO: remove once unknown pseudoclasses no longer match, for now we need to stop every pseudoclass from applying
+                if !nesting_selector_seen && selector_elements.iter().all(|(_, selector_type, _)| *selector_type == SelectorType::PseudoClass) {
+                    current_selector_valid = false;
+                }
+
                 if !selector_elements.is_empty() || nesting_selector_seen {
                     selector_elements.reverse();
                     if current_selector_valid {
-                        selectors.push(Selector { elements: selector_elements, pseudoclasses: current_pseudoclasses, pseudoelement: current_pseudoelement });
+                        selectors.push(Selector { elements: selector_elements, pseudoelement: current_pseudoelement });
                     }
                     selector_elements = Vec::new();
-                    current_pseudoclasses = None;
                     current_pseudoelement = None;
                 }
                 current_selector_valid = true;
-                parsing_pseudoclass = false;
                 parsing_pseudoelement = false;
                 whitespace_seen = false;
                 nesting_selector_seen = false;
@@ -293,14 +299,7 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
             CssToken::Identifier(ident) | CssToken::Function(ident) => {
                 token_iterator.next();
 
-                if parsing_pseudoclass {
-                    if current_pseudoclasses.is_none() {
-                        current_pseudoclasses = Some(Vec::new());
-                    }
-
-                    current_pseudoclasses.as_mut().unwrap().push(ident.clone());
-                    parsing_pseudoclass = false;
-                } else if parsing_pseudoelement {
+                if parsing_pseudoelement {
                     let elem = match ident.as_str() {
                         "before" => Some(PseudoElement::Before),
                         "after" => Some(PseudoElement::After),
@@ -340,7 +339,6 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
             },
             CssToken::Whitespace => {
                 whitespace_seen = true;
-                parsing_pseudoclass = false;
                 parsing_pseudoelement = false;
                 token_iterator.next();
             },
@@ -369,13 +367,12 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
             }
             CssToken::Colon => {
                 token_iterator.next();
-                parsing_pseudoclass = true;
+                next_selector_type = SelectorType::PseudoClass;
                 parsing_pseudoelement = false;
             },
             CssToken::DoubleColon => {
                 token_iterator.next();
                 parsing_pseudoelement = true;
-                parsing_pseudoclass = false;
             },
             CssToken::OpenParenthesis => {
                 token_iterator.next();
@@ -424,18 +421,7 @@ fn parse_selectors(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>, ne
 fn combine_nested_selector(parent: &Selector, relative: &Selector) -> Selector {
     let mut elements = relative.elements.clone();
     elements.extend(parent.elements.iter().cloned());
-
-    //TODO: this loses which element each pseudoclass belongs to, which needs fixing once pseudoclasses are used in matching
-    let pseudoclasses = match (&parent.pseudoclasses, &relative.pseudoclasses) {
-        (None, None) => None,
-        (parent_pseudoclasses, relative_pseudoclasses) => {
-            let mut all_pseudoclasses = parent_pseudoclasses.clone().unwrap_or_default();
-            all_pseudoclasses.extend(relative_pseudoclasses.iter().flatten().cloned());
-            Some(all_pseudoclasses)
-        }
-    };
-
-    return Selector { elements, pseudoclasses, pseudoelement: relative.pseudoelement.clone() };
+    return Selector { elements, pseudoelement: relative.pseudoelement.clone() };
 }
 
 

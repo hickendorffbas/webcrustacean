@@ -1,4 +1,4 @@
-0.9.0 [UNRELEASED]
+0.9.0
 ===================
 - "Not found" page added
 - Commandline option for taking screenshots added

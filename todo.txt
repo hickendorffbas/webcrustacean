@@ -9,8 +9,6 @@ goals for 0.10.0:
        - parallel download of stylesheets and script
        - extremely basic dev console. All errors that we cannot fix go there (js errors / css errors etc)
        - stop excessive cpu usage when idling
-       - scrolling
-              - we cull to soon now (check with long page of text paragraphs)
 
 
 other things (later versions):

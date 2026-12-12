@@ -7,7 +7,12 @@ use crate::layout::{
     LayoutNodeContent
 };
 use crate::platform::Platform;
-use crate::ui::{UIState, render_ui};
+use crate::ui::{
+    CONTENT_TOP_LEFT_X,
+    CONTENT_TOP_LEFT_Y,
+    UIState,
+    render_ui
+};
 use crate::ui_components::PageComponent;
 
 
@@ -27,7 +32,9 @@ fn render_layout_node(platform: &mut Platform, ui_state: &mut UIState, layout_no
     let scroll_x = ui_state.current_scroll_x;
     let scroll_y = ui_state.current_scroll_y;
 
-    if !layout_node.visible_on_location(scroll_x, scroll_y, ui_state.window_dimensions.content_viewport_width + CULLING_MARGIN,
+    let view_x = scroll_x + CONTENT_TOP_LEFT_X;
+    let view_y = scroll_y + CONTENT_TOP_LEFT_Y;
+    if !layout_node.visible_on_location(view_x, view_y, ui_state.window_dimensions.content_viewport_width + CULLING_MARGIN,
                                         ui_state.window_dimensions.content_viewport_height + CULLING_MARGIN) {
         return;
     }

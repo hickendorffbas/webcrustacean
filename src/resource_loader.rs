@@ -1,8 +1,6 @@
 use core::panic;
 use std::collections::HashMap;
-use std::env;
-use std::fs::{self, metadata};
-use std::path::PathBuf;
+use std::fs;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::SystemTime;
@@ -410,23 +408,12 @@ fn mime_type_from_file_extension(url: &Url) -> Option<String> {
 fn build_about_page(url: &Url) -> String {
 
     if url.path.len() == 1 && url.path.iter().next().unwrap().as_str() == "home" {
-        let our_path = env::current_dir().unwrap();
-        let mut local_file_urls = Vec::new();
-
-        get_all_html_in_folder(our_path, &mut local_file_urls);
-
-        let mut html = String::from("<html><h1>Webcrustacean Home</h1><br />");
-        for local_file_url in local_file_urls {
-            let file_url = &local_file_url.into_os_string().into_string().unwrap();
-            html += format!("<a href=\"file://{file_url}\">{file_url}</a><br />").as_str();
-        }
-
+        let html = String::from("<html><h1>Welcome to Webcrustacean</h1></html>");
+        //TODO: we could show some easy links here (maybe a searchbar to duckduck go?)
         return html;
     }
 
-    //TODO: this error should not just be debug-logged, it should return this, and then render the 404 page, if this was the main page load...
-    debug_log_warn(format!("Could not load text: {}", url.to_string()));
-    return String::new();
+    return build_not_found_page(url);
 }
 
 
@@ -435,25 +422,6 @@ fn build_not_found_page(url: &Url) -> String {
     html += format!("<b>Location:</b> {}<br />", url.to_string()).as_str();
     html += "</html>";
     return html;
-}
-
-
-fn get_all_html_in_folder(folder_path: PathBuf, local_file_urls: &mut Vec<PathBuf>) {
-    let files_in_current_folder = fs::read_dir(folder_path).unwrap();
-    for file in files_in_current_folder {
-        let path = file.as_ref().unwrap().path();
-        if metadata(&path).unwrap().is_dir() {
-            if !path.ends_with("reftest_data") { //TODO: this check is an ugly hack to filter out test data. We need to make a nicer about::home
-                                                 //      maybe with a configurable folder to list, or just a link to a folder listing page (file:://)
-                get_all_html_in_folder(path, local_file_urls);
-            }
-        } else {
-            if path.extension().is_some() && path.extension().unwrap().to_str().unwrap() == "html" {
-                local_file_urls.push(path);
-            }
-        }
-    }
-    local_file_urls.sort();
 }
 
 

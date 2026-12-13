@@ -167,7 +167,7 @@ impl JsInterpreter {
             JsReference::Property { object_address, member } => {
                 let object = self.heap.get_mut(&object_address).unwrap();
                 match object {
-                    JsHeapObject::Object(ref mut js_object) => {
+                    JsHeapObject::Object(js_object) => {
 
                         if js_object.members.contains_key(&member) {
                             match js_object.members[&member] {
@@ -191,7 +191,7 @@ impl JsInterpreter {
             JsReference::Index { object_address, index } => {
                 let object = self.heap.get_mut(&object_address).unwrap();
                 match object {
-                    JsHeapObject::Array(ref mut js_object) => {
+                    JsHeapObject::Array(js_object) => {
                         js_object.elements[index] = value;
                     },
                     _ => {

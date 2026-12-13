@@ -1,11 +1,13 @@
 goals for 0.10.0:
-       - move to rust 2024 edition, and dependency updates
+       - dependency updates
+       - pass over clippy warnings
        - binary release (on github probably)
               - at least use the "bundled" feature of sdl
        - parallel download of stylesheets and script
        - extremely basic dev console. All errors that we cannot fix go there (js errors / css errors etc)
        - stop excessive cpu usage when idling
        - clean up co-ordinate system for rendering
+
 
 
 other things (later versions):

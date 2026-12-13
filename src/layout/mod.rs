@@ -380,7 +380,7 @@ impl LayoutNode {
 
     pub fn move_node_vertically(&mut self, y_diff: f32) {
         match &mut self.content {
-            LayoutNodeContent::TextLayoutNode(ref mut text_layout_node) => {
+            LayoutNodeContent::TextLayoutNode(text_layout_node) => {
                 for text_box in text_layout_node.css_text_boxes.iter_mut() {
                     text_box.css_box.y += y_diff;
                 }
@@ -626,7 +626,7 @@ fn set_css_boxes_for_node_without_children(node: &mut LayoutNode, top_left_x: f3
                                            available_width: f32, allow_single_node_wrap: bool) {
 
     match &mut node.content {
-        LayoutNodeContent::TextLayoutNode(ref mut text_layout_node) => {
+        LayoutNodeContent::TextLayoutNode(text_layout_node) => {
             text_layout_node.undo_split_boxes();
 
             if allow_single_node_wrap && text_layout_node.css_text_boxes.len() != 0 {
@@ -974,7 +974,7 @@ fn apply_inline_layout(node: &mut LayoutNode, top_left_x: f32, top_left_y: f32, 
                 drop(child_borrow);
 
                 match &mut RefCell::borrow_mut(child).content {
-                    LayoutNodeContent::TextLayoutNode(ref mut text_layout_node) => {
+                    LayoutNodeContent::TextLayoutNode(text_layout_node) => {
                         text_layout_node.pre_wrap_box_backup = css_text_box_backup;
                         text_layout_node.css_text_boxes = new_css_text_boxes;
                     },

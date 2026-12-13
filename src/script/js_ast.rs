@@ -1235,7 +1235,10 @@ fn spread_iterable_into(value_to_spread: JsValue, target: &mut Vec<JsValue>, js_
         JsValue::Address(iterable_address) => {
             let object = js_interpreter.get_from_heap(iterable_address);
             match object {
-                JsHeapObject::Object(_) => todo!(), //TODO: this should be an error (objects are not iterable)
+                JsHeapObject::Object(_) => {
+                    js_interpreter.set_error(JsError::TypeError);
+                    js_console::log_js_error("Object is not iterable");
+                },
                 JsHeapObject::Array(js_array) => {
                     for item in &js_array.elements {
                         target.push(item.clone());
@@ -1243,7 +1246,15 @@ fn spread_iterable_into(value_to_spread: JsValue, target: &mut Vec<JsValue>, js_
                 },
             }
         },
-        _ => todo!(), //TODO: this should be an error (at least for all non-iterables)
+        JsValue::String(s) => {
+            for c in s.chars() {
+                target.push(JsValue::String(c.to_string()));
+            }
+        },
+        _ => {
+            js_interpreter.set_error(JsError::TypeError);
+            js_console::log_js_error(&(value_to_spread.to_js_string() + " is not iterable"));
+        },
     }
 }
 

@@ -1,5 +1,4 @@
 goals for 0.10.0:
-       - dependency updates
        - pass over clippy warnings
        - binary release (on github probably)
               - at least use the "bundled" feature of sdl

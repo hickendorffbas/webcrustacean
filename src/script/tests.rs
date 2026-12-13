@@ -719,3 +719,8 @@ fn test_number_times_undefined_is_nan() {
     // NaN is the only value not equal to itself, this avoids needing isNaN().
     assert_js(r#"var o = {}; var x = 1 * o.missing; tester.export(x !== x);"#, JsValue::Boolean(true));
 }
+
+#[test]
+fn test_spreading_undefined_in_array_literal_does_not_crash() {
+    assert_js(r#"try { var a = [...undefined]; } finally { tester.export(7); }"#, JsValue::Number(7.0));
+}

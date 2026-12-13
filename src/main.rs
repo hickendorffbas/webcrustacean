@@ -211,7 +211,7 @@ fn main() -> Result<(), String> {
 
             full_layout_tree.replace(layout::build_full_layout(&document, &platform.font_context));
             compute_layout(&full_layout_tree.borrow().root_node, CONTENT_TOP_LEFT_X, CONTENT_TOP_LEFT_Y,
-                            &platform.font_context, ui_state.current_scroll_y, false, true, ui_state.window_dimensions.content_viewport_width);
+                            &platform.font_context, false, true, ui_state.window_dimensions.content_viewport_width);
         }
 
         ui_state.current_scroll_y = ui_state.main_scrollbar_vert.update_content_size(full_layout_tree.borrow().page_height(), ui_state.current_scroll_y);
@@ -431,7 +431,7 @@ fn main() -> Result<(), String> {
             full_layout_tree.borrow_mut().content_nodes_in_selection_order = content_nodes_in_selection_order;
 
             compute_layout(&full_layout_tree.borrow().root_node, CONTENT_TOP_LEFT_X, CONTENT_TOP_LEFT_Y,
-                           &platform.font_context, ui_state.current_scroll_y, false, false, ui_state.window_dimensions.content_viewport_width);
+                           &platform.font_context, false, false, ui_state.window_dimensions.content_viewport_width);
         }
 
         #[cfg(feature="timings")] let start_render_instant = Instant::now();

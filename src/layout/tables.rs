@@ -36,7 +36,7 @@ pub struct TableCellLayoutNode {
 
 
 pub fn compute_layout_for_table(table_layout_node: &Rc<RefCell<LayoutNode>>, top_left_x: f32, top_left_y: f32, font_context: &FontContext,
-                                current_scroll_y: f32, only_update_block_vertical_position: bool, force_full_layout: bool, available_width: f32) {
+                                only_update_block_vertical_position: bool, force_full_layout: bool, available_width: f32) {
 
     debug_assert!(matches!(table_layout_node.borrow().content, LayoutNodeContent::TableLayoutNode { .. }));
 
@@ -155,8 +155,7 @@ pub fn compute_layout_for_table(table_layout_node: &Rc<RefCell<LayoutNode>>, top
                 };
                 let available_cell_width: f32 = column_widths[x_pos..x_pos+colspan].iter().sum();
 
-                compute_layout_for_node(&cell, cursor_x, cursor_y, font_context, current_scroll_y,
-                                        only_update_block_vertical_position, force_full_layout, available_cell_width, true);
+                compute_layout_for_node(&cell, cursor_x, cursor_y, font_context, only_update_block_vertical_position, force_full_layout, available_cell_width, true);
 
                 let element_height = cell.borrow().get_bounding_box().3;
 

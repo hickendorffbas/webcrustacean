@@ -98,11 +98,11 @@ impl Platform {
     }
 
     pub fn enable_blending(&mut self) {
-        self.canvas.set_blend_mode(BlendMode::Blend);
+        self.canvas.set_blend_mode(BlendMode::BLEND);
     }
 
     pub fn disable_blending(&mut self) {
-        self.canvas.set_blend_mode(BlendMode::None);
+        self.canvas.set_blend_mode(BlendMode::NONE);
     }
 
     pub fn fill_rect(&mut self, x: f32, y: f32, width: f32, height: f32, color: Color, alpha: u8) {
@@ -132,7 +132,7 @@ impl Platform {
         let mut texture = texture_creator.create_texture_streaming(PixelFormatEnum::ABGR8888, image.width(), image.height()).unwrap();
 
         texture.update(None, &raw_pixels, (image.width() * 4) as usize).unwrap();
-        texture.set_blend_mode(BlendMode::Blend);
+        texture.set_blend_mode(BlendMode::BLEND);
 
         self.canvas.copy(&texture, None, Some(SdlRect::new(x as i32, y as i32, width as u32, height as u32))).expect("error rendering image");
     }

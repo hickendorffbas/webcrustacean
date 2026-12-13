@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::LazyLock;
+use std::time::{Duration, SystemTime};
 
-use chrono::{Duration, Utc};
 use image::RgbaImage;
 use reqwest::blocking::{
     Client,
@@ -222,7 +222,7 @@ fn extract_new_cookies(response: &Response) -> HashMap<String, CookieEntry> {
                 //TODO: parse flags here
             }
 
-            new_cookies.insert(cookie_name, CookieEntry { value: cookie_value, expiry_time: Utc::now() + Duration::days(1) });
+            new_cookies.insert(cookie_name, CookieEntry { value: cookie_value, expiry_time: SystemTime::now() + Duration::from_hours(24) });
         }
     }
 

@@ -12,13 +12,10 @@ timings = []
 
 
 [dependencies.arboard]
-version = "=3.4.1"
-
-[dependencies.chrono]
-version = "=0.4.41"
+version = "=3.7.0"
 
 [dependencies.image]
-version = "=0.25.5"
+version = "=0.25.10"
 
 [dependencies.reqwest]
 version = "=0.13.5"
@@ -28,7 +25,7 @@ features = ["blocking", "gzip", "brotli", "deflate"]
 version = "=0.9.3"
 
 [dependencies.sdl2]
-version = "=0.38.1"
+version = "=0.39.0"
 
 [dependencies.threadpool]
 version = "=1.8.1"

@@ -5,8 +5,8 @@ use std::fs::{self, metadata};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::SystemTime;
 
-use chrono::{DateTime, Utc};
 use image::{
     ImageBuffer,
     ImageReader,
@@ -354,7 +354,7 @@ type CookieStoreForDomain = HashMap<String, CookieEntry>;
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct CookieEntry {
     pub value: String,
-    #[allow(dead_code)] pub expiry_time: DateTime<Utc>,  //TODO: use this
+    #[allow(dead_code)] pub expiry_time: SystemTime,  //TODO: use this
 }
 
 

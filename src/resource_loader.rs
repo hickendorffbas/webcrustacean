@@ -1,6 +1,8 @@
 use core::panic;
 use std::collections::HashMap;
-use std::fs;
+use std::env::home_dir;
+use std::fs::{self, read_dir};
+use std::path::Path;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::SystemTime;
@@ -370,9 +372,18 @@ pub fn load_text(url: &Url, request_type: RequestType, body: Option<String>, coo
 
     if url.scheme == "file" {
         if request_type == RequestType::Get {
-            let mut local_path = String::from("//");
-            local_path.push_str(&url.path.join("/"));
-            let read_result = fs::read_to_string(local_path);
+            let mut path = String::from("/");
+            path.push_str(&url.path.join("/"));
+
+            if Path::new(&path).is_dir() {
+                return match build_folder_listing_page(&path) {
+                    Some(listing_page) => ResourceRequestResult::Success { body: listing_page, new_cookies: HashMap::new(),
+                                                                           domain: url.host.clone(), mime_type: Some("text/html".to_string()) },
+                    None => ResourceRequestResult::NotFound { url: url.clone(), method: request_type },
+                };
+            }
+
+            let read_result = fs::read_to_string(path);
             if read_result.is_err() {
                 return ResourceRequestResult::NotFound { url: url.clone(), method: request_type };
             }
@@ -405,11 +416,52 @@ fn mime_type_from_file_extension(url: &Url) -> Option<String> {
 }
 
 
+fn build_folder_listing_page(folder_path: &str) -> Option<String> {
+    let mut entries: Vec<(String, bool)> = read_dir(folder_path).ok()?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| (entry.file_name().to_string_lossy().into_owned(), entry.path().is_dir()))
+        .collect();
+    entries.sort_by_cached_key(|(name, is_dir)| (!*is_dir, name.to_lowercase(), name.clone()));
+
+    let folder = folder_path.trim_end_matches('/');
+
+    let mut html = format!("<html><h1>Listing {}/</h1>", escape_html(folder));
+
+    if let Some(last_slash) = folder.rfind('/') {
+        html += format!("<a href=\"file://{}/\">..</a><br />", escape_html(&folder[..last_slash])).as_str();
+    }
+
+    for (name, is_dir) in entries {
+        let trailing_slash = if is_dir { "/" } else { "" };
+        html += format!("<a href=\"file://{}/{}{}\">{}{}</a><br />",
+                        escape_html(folder), escape_html(&name), trailing_slash, escape_html(&name), trailing_slash).as_str();
+    }
+
+    html += "</html>";
+    return Some(html);
+}
+
+
+fn escape_html(text: &str) -> String {
+    return text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;");
+}
+
+
 fn build_about_page(url: &Url) -> String {
 
     if url.path.len() == 1 && url.path.iter().next().unwrap().as_str() == "home" {
-        let html = String::from("<html><h1>Welcome to Webcrustacean</h1></html>");
-        //TODO: we could show some easy links here (maybe a searchbar to duckduck go?)
+        let mut html = String::from("<html><h1>Welcome to Webcrustacean</h1>");
+        html.push_str("<br><a href=\"https://en.wikipedia.org/wiki/Main_Page\">Wikipedia</a><br>");
+        html.push_str("<br><a href=\"https://html.duckduckgo.com/html/\">Duck duck go</a><br>");
+        let home_dir = home_dir();
+        match home_dir {
+            Some(home) => {
+                html.push_str(&format!("<br><a href=\"file://{}/\">Your home directory</a><br>", home.display()).to_string());
+            },
+            None => {},
+        }
+
+        html.push_str("</html>");
         return html;
     }
 

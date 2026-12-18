@@ -329,7 +329,7 @@ fn pratt_parse_expression(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut 
             binop @ (JsToken::Plus | JsToken::Minus | JsToken::Star | JsToken::ForwardSlash | JsToken::LeftShift | JsToken::RightShift | JsToken::BitWiseXor |
                      JsToken::Equals | JsToken::EqualsStrict | JsToken::LogicalAnd | JsToken::LogicalOr | JsToken::BitWiseOr | JsToken::BitWiseAnd | JsToken::Comma |
                      JsToken::Bigger | JsToken::Smaller | JsToken::KeyWordIn | JsToken::Remainder | JsToken::BiggerOrEqual | JsToken::SmallerOrEqual |
-                     JsToken::UnsignedRightShift | JsToken::NotEquals | JsToken::NotEqualsStrict | JsToken::NullishCoalescing) => {
+                     JsToken::UnsignedRightShift | JsToken::NotEquals | JsToken::NotEqualsStrict | JsToken::NullishCoalescing | JsToken::KeyWordInstanceOf) => {
 
                 if matches!(binop, JsToken::KeyWordIn) && !parser_state.in_is_allowed {
                     //There is situations where "in" is not allowed, for example on the left size of for(.... in ....)
@@ -365,6 +365,7 @@ fn pratt_parse_expression(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut 
                     JsToken::Remainder          => JsBinOp::Remainder,
                     JsToken::UnsignedRightShift => JsBinOp::UnsignedRightShift,
                     JsToken::NullishCoalescing  => JsBinOp::NullishCoalescing,
+                    JsToken::KeyWordInstanceOf  => JsBinOp::InstanceOf,
                     _ => panic!("This should never happen"),
                 };
 
@@ -724,6 +725,7 @@ fn keyword_token_as_property_name(token: &JsToken) -> Option<String> {
         JsToken::KeyWordThrow => "throw",
         JsToken::KeyWordDelete => "delete",
         JsToken::KeyWordVoid => "void",
+        JsToken::KeyWordInstanceOf => "instanceof",
         _ => return None,
     };
     return Some(name.to_string());
@@ -1037,6 +1039,7 @@ fn infix_binding_power(token: &JsToken) -> Option<(u8, u8)> {
         JsToken::SmallerOrEqual => (16, 17),
         JsToken::BiggerOrEqual => (16, 17),
         JsToken::KeyWordIn => (16, 17),
+        JsToken::KeyWordInstanceOf => (16, 17),
         JsToken::LeftShift => (18, 19),
         JsToken::RightShift => (18, 19),
         JsToken::UnsignedRightShift => (18, 19),

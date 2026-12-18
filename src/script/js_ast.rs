@@ -664,6 +664,35 @@ impl JsAstBinOp {
                     }
                 }
             },
+            JsBinOp::InstanceOf => {
+                let right_val = self.right.execute(js_interpreter);
+
+                match right_val {
+                    JsValue::Address(address) => {
+                        match js_interpreter.get_from_heap(address) {
+                            JsHeapObject::Object(js_object) => {
+                                if js_object.callable.is_none() {
+                                    js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
+                                    js_console::log_js_error(format!("right side  of 'instanceof' should be a callable object").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                                                                           //      from setting it (so we can also show stack etc.)
+                                    return JsValue::Undefined;
+                                }
+                                if !matches!(left_val, JsValue::Address(_)) {
+                                    return JsValue::Boolean(false);
+                                }
+                                //TODO: walk the prototype chain of left_val and compare with the "prototype" member of right, once objects have prototypes
+                                return JsValue::Boolean(false);
+                            },
+                            _ => {},
+                        }
+                    },
+                    _ => {},
+                }
+                js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
+                js_console::log_js_error(format!("target of 'instanceof' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                            //      from setting it (so we can also show stack etc.)
+                return JsValue::Undefined;
+            },
             JsBinOp::NullishCoalescing => {
                 match left_val {
                     JsValue::Undefined => { //TODO: check for null here as well, once we have null implemented
@@ -917,6 +946,7 @@ pub enum JsBinOp {
     BiggerOrEqual,
     SmallerOrEqual,
     NullishCoalescing,
+    InstanceOf,
 }
 
 

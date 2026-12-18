@@ -729,3 +729,8 @@ fn test_spreading_undefined_in_array_literal_does_not_crash() {
 fn test_loose_equality_of_undefined_and_number() {
     assert_js(r#"var o = {}; tester.export(o.missing == 1);"#, JsValue::Boolean(false));
 }
+
+#[test]
+fn test_primitive_is_not_instanceof_function() {
+    assert_js(r#"function F() {} var e = 5; tester.export(!(e instanceof F));"#, JsValue::Boolean(true));
+}

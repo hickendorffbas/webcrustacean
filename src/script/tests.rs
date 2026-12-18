@@ -724,3 +724,8 @@ fn test_number_times_undefined_is_nan() {
 fn test_spreading_undefined_in_array_literal_does_not_crash() {
     assert_js(r#"try { var a = [...undefined]; } finally { tester.export(7); }"#, JsValue::Number(7.0));
 }
+
+#[test]
+fn test_loose_equality_of_undefined_and_number() {
+    assert_js(r#"var o = {}; tester.export(o.missing == 1);"#, JsValue::Boolean(false));
+}

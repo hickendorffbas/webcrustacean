@@ -396,6 +396,7 @@ impl JsAstBinOp {
                             JsValue::Number(right_number) => {
                                 return JsValue::Boolean(left_number == right_number);
                             },
+                            JsValue::Undefined => return JsValue::Boolean(false),
                             _ => { todo!() }
                         }
                     },
@@ -404,7 +405,14 @@ impl JsAstBinOp {
                             JsValue::String(right_string) => {
                                 return JsValue::Boolean(left_string == right_string);
                             },
+                            JsValue::Undefined => return JsValue::Boolean(false),
                             _ => { todo!() }
+                        }
+                    },
+                    JsValue::Undefined => {
+                        match right_val {
+                            JsValue::Undefined => return JsValue::Boolean(true),
+                            _ => return JsValue::Boolean(false),
                         }
                     },
                     _ => { todo!() }
@@ -444,6 +452,7 @@ impl JsAstBinOp {
                             JsValue::Number(right_number) => {
                                 return JsValue::Boolean(left_number != right_number);
                             },
+                            JsValue::Undefined => return JsValue::Boolean(true),
                             _ => { todo!() }
                         }
                     },
@@ -452,7 +461,14 @@ impl JsAstBinOp {
                             JsValue::String(right_string) => {
                                 return JsValue::Boolean(left_string != right_string);
                             },
+                            JsValue::Undefined => return JsValue::Boolean(true),
                             _ => { todo!() }
+                        }
+                    },
+                    JsValue::Undefined => {
+                        match right_val {
+                            JsValue::Undefined => return JsValue::Boolean(false),
+                            _ => return JsValue::Boolean(true),
                         }
                     },
                     _ => { todo!() }

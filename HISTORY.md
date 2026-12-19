@@ -1,6 +1,6 @@
 0.10.0 [UNRELEASED]
 ===================
-- Support basic instanceof in javascript
+- Support basic instanceof in javascript, and more operators
 
 
 0.9.0

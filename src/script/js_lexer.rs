@@ -75,6 +75,9 @@ pub enum JsToken {
     CompoundAssignBitWiseOr,
     CompoundAssignBitWiseXor,
     CompoundAssignBitWiseAnd,
+    CompoundAssignLogicalOr,
+    CompoundAssignLogicalAnd,
+    CompoundAssignNullishCoalescing,
 
     //all keywords:
     KeyWordVar,
@@ -511,7 +514,15 @@ pub fn lex_js(document: &str, starting_line: u32, starting_char_idx: u32) -> Vec
                                         JsToken::OptionalChainer
                                     } else { JsToken::QuestionMark }
                                 },
-                                '?' => { js_iterator.next(); JsToken::NullishCoalescing },
+                                '?' => {
+                                    js_iterator.next();
+                                    if js_iterator.has_next() {
+                                        match js_iterator.peek().unwrap() {
+                                            '=' => { js_iterator.next(); JsToken::CompoundAssignNullishCoalescing },
+                                            _ => { JsToken::NullishCoalescing }
+                                        }
+                                    } else { JsToken::NullishCoalescing }
+                                },
                                 _ => { JsToken::QuestionMark }
                             }
                         } else { JsToken::QuestionMark }
@@ -553,7 +564,15 @@ pub fn lex_js(document: &str, starting_line: u32, starting_char_idx: u32) -> Vec
                     '|' => {
                         if js_iterator.has_next() {
                             match js_iterator.peek().unwrap() {
-                                '|' => { js_iterator.next(); JsToken::LogicalOr }
+                                '|' => {
+                                    js_iterator.next();
+                                    if js_iterator.has_next() {
+                                        match js_iterator.peek().unwrap() {
+                                            '=' => { js_iterator.next(); JsToken::CompoundAssignLogicalOr },
+                                            _ => { JsToken::LogicalOr }
+                                        }
+                                    } else { JsToken::LogicalOr }
+                                },
                                 '=' => { js_iterator.next(); JsToken::CompoundAssignBitWiseOr }
                                 _ => { JsToken::BitWiseOr }
                             }
@@ -562,7 +581,15 @@ pub fn lex_js(document: &str, starting_line: u32, starting_char_idx: u32) -> Vec
                     '&' => {
                         if js_iterator.has_next() {
                             match js_iterator.peek().unwrap() {
-                                '&' => { js_iterator.next(); JsToken::LogicalAnd }
+                                '&' => {
+                                    js_iterator.next();
+                                    if js_iterator.has_next() {
+                                        match js_iterator.peek().unwrap() {
+                                            '=' => { js_iterator.next(); JsToken::CompoundAssignLogicalAnd },
+                                            _ => { JsToken::LogicalAnd }
+                                        }
+                                    } else { JsToken::LogicalAnd }
+                                },
                                 '=' => { js_iterator.next(); JsToken::CompoundAssignBitWiseAnd }
                                 _ => { JsToken::BitWiseAnd }
                             }

@@ -326,6 +326,23 @@ fn pratt_parse_expression(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut 
                 lhs = JsAstExpression::Assignment(JsAstAssign { left: JsAstAssignmentPattern::Target(lhs_rc), right: Rc::from(rhs) });
             },
 
+            compound @ (JsToken::CompoundAssignLogicalAnd | JsToken::CompoundAssignLogicalOr | JsToken::CompoundAssignNullishCoalescing) => {
+                parser_state.next();
+
+                let rhs = pratt_parse_expression(tokens, parser_state, right_bp, true)?;
+
+                let op = match compound {
+                    JsToken::CompoundAssignLogicalAnd        => JsBinOp::LogicalAnd,
+                    JsToken::CompoundAssignLogicalOr         => JsBinOp::LogicalOr,
+                    JsToken::CompoundAssignNullishCoalescing => JsBinOp::NullishCoalescing,
+                    _ => panic!("This should never happen"),
+                };
+
+                let lhs_rc = Rc::from(lhs);
+                let assignment = JsAstExpression::Assignment(JsAstAssign { left: JsAstAssignmentPattern::Target(lhs_rc.clone()), right: Rc::from(rhs) });
+                lhs = JsAstExpression::BinOp(JsAstBinOp { op, left: lhs_rc, right: Rc::from(assignment), is_dot_property_access: false });
+            },
+
             binop @ (JsToken::Plus | JsToken::Minus | JsToken::Star | JsToken::ForwardSlash | JsToken::LeftShift | JsToken::RightShift | JsToken::BitWiseXor |
                      JsToken::Equals | JsToken::EqualsStrict | JsToken::LogicalAnd | JsToken::LogicalOr | JsToken::BitWiseOr | JsToken::BitWiseAnd | JsToken::Comma |
                      JsToken::Bigger | JsToken::Smaller | JsToken::KeyWordIn | JsToken::Remainder | JsToken::BiggerOrEqual | JsToken::SmallerOrEqual |
@@ -1023,6 +1040,9 @@ fn infix_binding_power(token: &JsToken) -> Option<(u8, u8)> {
         JsToken::CompoundAssignBitWiseOr => (2, 1),
         JsToken::CompoundAssignBitWiseXor => (2, 1),
         JsToken::CompoundAssignBitWiseAnd => (2, 1),
+        JsToken::CompoundAssignLogicalOr => (2, 1),
+        JsToken::CompoundAssignLogicalAnd => (2, 1),
+        JsToken::CompoundAssignNullishCoalescing => (2, 1),
         JsToken::QuestionMark => (3, 2),
         JsToken::LogicalOr => (4, 5),
         JsToken::NullishCoalescing => (4, 5),

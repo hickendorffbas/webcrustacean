@@ -734,3 +734,10 @@ fn test_loose_equality_of_undefined_and_number() {
 fn test_primitive_is_not_instanceof_function() {
     assert_js(r#"function F() {} var e = 5; tester.export(!(e instanceof F));"#, JsValue::Boolean(true));
 }
+
+#[test]
+fn test_logical_or_assignment_only_assigns_when_falsy() {
+    assert_js(r#"var wp; (wp ||= {}).hooks = 3;
+                 var n = 1; var o = { get a() { return n; } }; o.a ||= 5; n = 2;
+                 tester.export(wp.hooks * 10 + o.a);"#, JsValue::Number(32.0));
+}

@@ -88,6 +88,7 @@ const SCROLL_SPEED: i32 = 50;
 const NR_RESOURCE_LOADING_THREADS: usize = 4;
 const USER_AGENT: &str = network::UA_WEBCRUSTACEAN_UBUNTU;
 const DEFAULT_SCREENSHOT_DELAY_SECS: f32 = 2.0;
+const MAX_TASK_MS_PER_FRAME: u128 = 8;
 
 
 //Non-config constants:
@@ -155,6 +156,7 @@ fn main() -> Result<(), String> {
     'main_loop: loop {
         let start_loop_instant = Instant::now();
 
+        let start_tasks_processing_instant = Instant::now();
 
         //TODO: the below code that runs the tasks probably needs to be in some other file (make task_store a module?), but belongs here controlflow wise:
         for task in task_store.iter_mut() {
@@ -189,11 +191,14 @@ fn main() -> Result<(), String> {
                 }
 
                 task.finished = true;
-                break; // We do one task per frame max. on pupose to keep the UI responsive
+                if start_tasks_processing_instant.elapsed().as_millis() >= MAX_TASK_MS_PER_FRAME {
+                    //stop processing tasks if we are over the time budget, so we keep the UI responsive.
+                    break;
+                }
             }
         }
 
-        resource_loader.handle_possible_finished_job(&platform, &mut task_store, &mut cookie_store, &mut ui_state);
+        while resource_loader.handle_possible_finished_job(&platform, &mut task_store, &mut cookie_store, &mut ui_state) {}
 
         ui_state.currently_loading_page = resource_loader.any_jobs_in_progress()
                                           || !html_parser.is_done()

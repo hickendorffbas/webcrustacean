@@ -81,8 +81,8 @@ impl ResourceLoader {
     }
 
     pub fn handle_possible_finished_job(&mut self, platform: &Platform, task_store: &mut Vec<Task>, cookie_store: &mut CookieStore,
-                                        ui_state: &mut UIState) {
-        //This method handles max 1 finished job, because we call it each frame this is fine
+                                        ui_state: &mut UIState) -> bool {
+        //This method handles max 1 finished job, and returns whether one was handled
 
         let mut finshed_job_result = None;
         let finished_job_position = self.active_jobs.iter_mut().position(|job| {
@@ -99,7 +99,7 @@ impl ResourceLoader {
         });
 
         if finished_job_position.is_none() {
-            return;
+            return false;
         }
 
         let mut active_job = self.active_jobs.remove(finished_job_position.unwrap());
@@ -151,7 +151,7 @@ impl ResourceLoader {
                                 let cookies = cookie_store.get_for_domain(&url.host);
                                 let new_action = NavigationAction::new_get(url.clone());
                                 self.request_text_http_get_text(&url, cookies, active_job.follow_up_task, Some(new_action));
-                                return;
+                                return true;
                             }
                         }
 
@@ -164,7 +164,7 @@ impl ResourceLoader {
                             debug_log_warn(format!("too many redirects for {}", active_job.request.url.to_string()));
                             finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.request.url,
                                                          &active_job.request.request_type, task_store);
-                            return;
+                            return true;
                         }
 
                         match next_request_after_redirect(status, &location, &active_job.request) {
@@ -217,7 +217,7 @@ impl ResourceLoader {
                                     debug_log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
                                     let cookies = cookie_store.get_for_domain(&request.url.host);
                                     self.submit(request, true, cookies, active_job.follow_up_task, None, active_job.redirect_count + 1);
-                                    return;
+                                    return true;
                                 },
                                 Err(RedirectError::NonHttpScheme) => {
                                     debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
@@ -241,6 +241,8 @@ impl ResourceLoader {
                 task_store.push(active_job.follow_up_task);
             },
         }
+
+        return true;
     }
 }
 

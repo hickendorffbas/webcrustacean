@@ -34,8 +34,7 @@ fn render_layout_node(platform: &mut Platform, ui_state: &mut UIState, layout_no
 
     let view_x = scroll_x + CONTENT_TOP_LEFT_X;
     let view_y = scroll_y + CONTENT_TOP_LEFT_Y;
-    if !layout_node.visible_on_location(view_x, view_y, ui_state.window_dimensions.content_viewport_width + CULLING_MARGIN,
-                                        ui_state.window_dimensions.content_viewport_height + CULLING_MARGIN) {
+    if !layout_node.visible_on_location(view_x, view_y, ui_state.regions.content.width + CULLING_MARGIN, ui_state.regions.content.height + CULLING_MARGIN) {
         return;
     }
 

@@ -33,6 +33,41 @@ pub const SCROLLBARS_WIDTH: f32 = 20.0;
 
 
 #[cfg_attr(debug_assertions, derive(Debug))]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+impl Rect {
+    #[allow(unused)] //TODO: use for checking clicks etc.
+    pub fn contains(&self, x: f32, y: f32) -> bool {
+        return self.x <= x && self.x + self.width > x && self.y <= y && self.y + self.height > y;
+    }
+}
+
+
+pub struct UiRegions {
+    pub header: Rect,
+    pub content: Rect,
+    pub scrollbar_vert: Rect,
+    pub scrollbar_hori: Rect,
+    pub scrollbar_corner: Rect,
+}
+impl UiRegions {
+    fn new(screen_width: f32, screen_height: f32) -> UiRegions {
+        let header = Rect { x: 0.0, y: 0.0, width: screen_width, height: HEADER_HEIGHT };
+        let scrollbar_hori = Rect { x: 0.0, y: screen_height - SCROLLBARS_WIDTH, width: screen_width - SCROLLBARS_WIDTH, height: SCROLLBARS_WIDTH };
+        let scrollbar_vert = Rect { x: screen_width - SCROLLBARS_WIDTH, y: HEADER_HEIGHT, width: SCROLLBARS_WIDTH, height: scrollbar_hori.y - HEADER_HEIGHT };
+        let scrollbar_corner = Rect { x: scrollbar_vert.x, y: scrollbar_hori.y, width: SCROLLBARS_WIDTH, height: SCROLLBARS_WIDTH };
+        let content = Rect { x: 0.0, y: HEADER_HEIGHT, width: scrollbar_vert.x, height: scrollbar_hori.y - HEADER_HEIGHT };
+
+        return UiRegions { header, content, scrollbar_vert, scrollbar_hori, scrollbar_corner }
+    }
+}
+
+
+#[cfg_attr(debug_assertions, derive(Debug))]
 pub enum FocusTarget {
     None,
     MainContent,
@@ -45,8 +80,6 @@ pub enum FocusTarget {
 pub struct WindowDimensions {
     pub screen_width: f32,
     pub screen_height: f32,
-    pub content_viewport_width: f32,
-    pub content_viewport_height: f32,
 }
 
 pub struct UIState {
@@ -62,34 +95,33 @@ pub struct UIState {
     pub main_scrollbar_vert: Scrollbar, //TODO: eventually this should become a dynamic page component in the list, because there might be more than 1 scrollbar
     pub main_scrollbar_hori: Scrollbar,
     pub window_dimensions: WindowDimensions,
+    pub regions: UiRegions,
 }
 impl UIState {
     pub fn new(screen_width: f32, screen_height: f32) -> UIState {
 
-        let main_vertical_scrollbar = {
-            let scrollbar_height = screen_height - HEADER_HEIGHT - SCROLLBARS_WIDTH;
+        let regions = UiRegions::new(screen_width, screen_height);
 
-            Scrollbar {
-                vertical: true,
-                x: screen_width - SCROLLBARS_WIDTH,
-                y: HEADER_HEIGHT,
-                width: SCROLLBARS_WIDTH,
-                height: scrollbar_height,
-                content_size: 0.0,
-                content_viewport_size: 0.0,
-                block_size: scrollbar_height,
-                block_position: HEADER_HEIGHT,
-                enabled: false,
-            }
+        let main_vertical_scrollbar = Scrollbar {
+            vertical: true,
+            x: regions.scrollbar_vert.x,
+            y: regions.scrollbar_vert.y,
+            width: regions.scrollbar_vert.width,
+            height: regions.scrollbar_vert.height,
+            content_size: 0.0,
+            content_viewport_size: 0.0,
+            block_size: regions.scrollbar_vert.height,
+            block_position: HEADER_HEIGHT,
+            enabled: false,
         };
 
         //TODO: go via a constructor (or 2, one horizontal, one vertical, for easier understanding of values)
         let main_horizontal_scrollbar = Scrollbar {
             vertical: false,
-            x: 0.0,
-            y: screen_height - SCROLLBARS_WIDTH,
-            width: screen_width,
-            height: SCROLLBARS_WIDTH,
+            x: regions.scrollbar_hori.x,
+            y: regions.scrollbar_hori.y,
+            width: regions.scrollbar_hori.width,
+            height: regions.scrollbar_hori.height,
             content_size: 0.0,
             content_viewport_size: 0.0,
             block_size: screen_width - SCROLLBARS_WIDTH,
@@ -109,7 +141,8 @@ impl UIState {
             focus_target: FocusTarget::None,
             main_scrollbar_vert: main_vertical_scrollbar,
             main_scrollbar_hori: main_horizontal_scrollbar,
-            window_dimensions: WindowDimensions { screen_height, screen_width, content_viewport_height: 0.0, content_viewport_width: 0.0 },
+            window_dimensions: WindowDimensions { screen_height, screen_width },
+            regions,
         };
 
         ui_state.update_window_dimensions(screen_width, screen_height);
@@ -120,15 +153,10 @@ impl UIState {
     pub fn update_window_dimensions(&mut self, screen_width: f32, screen_height: f32) {
         self.window_dimensions.screen_width = screen_width;
         self.window_dimensions.screen_height = screen_height;
+        self.regions = UiRegions::new(screen_width, screen_height);
 
-        self.window_dimensions.content_viewport_width = screen_width - SCROLLBARS_WIDTH;
-        self.window_dimensions.content_viewport_height = screen_height - HEADER_HEIGHT - SCROLLBARS_WIDTH;
-
-        self.main_scrollbar_vert.update_content_viewport_size(self.window_dimensions.content_viewport_width,
-                                                              self.window_dimensions.content_viewport_height, self.current_scroll_y);
-
-        self.main_scrollbar_hori.update_content_viewport_size(self.window_dimensions.content_viewport_width,
-                                                              self.window_dimensions.content_viewport_height, self.current_scroll_y);
+        self.main_scrollbar_vert.set_bounds(&self.regions.scrollbar_vert, self.current_scroll_y);
+        self.main_scrollbar_hori.set_bounds(&self.regions.scrollbar_hori, self.current_scroll_x);
 
         self.addressbar.width = screen_width - 200.0;
     }
@@ -142,8 +170,8 @@ pub fn render_ui(platform: &mut Platform, ui_state: &mut UIState) {
     ui_state.main_scrollbar_hori.render(platform);
 
     //render the box on the right bottom that is between the 2 scrollbars
-    platform.fill_rect(ui_state.main_scrollbar_vert.x, ui_state.main_scrollbar_hori.y,
-                       ui_state.main_scrollbar_vert.height, ui_state.main_scrollbar_hori.height, UI_BASIC_COLOR, 255);
+    platform.fill_rect(ui_state.regions.scrollbar_corner.x, ui_state.regions.scrollbar_corner.y,
+                       ui_state.regions.scrollbar_corner.width, ui_state.regions.scrollbar_corner.height, UI_BASIC_COLOR, 255);
 }
 
 
@@ -309,10 +337,12 @@ fn clear_other_focus(ui_state: &mut UIState, document: &Document) {
 
 
 fn render_header(platform: &mut Platform, ui_state: &UIState) {
-    platform.fill_rect(0.0, 0.0, ui_state.window_dimensions.screen_width, HEADER_HEIGHT, Color::WHITE, 255);
+    let header = &ui_state.regions.header;
+    platform.fill_rect(header.x, header.y, header.width, header.height, Color::WHITE, 255);
 
-    platform.draw_line(Position { x: 0.0, y: HEADER_HEIGHT - 1.0 },
-                       Position { x: ui_state.window_dimensions.screen_width, y: HEADER_HEIGHT - 1.0 },
+    let bottom_line_y = header.y + header.height - 1.0;
+    platform.draw_line(Position { x: header.x, y: bottom_line_y },
+                       Position { x: header.x + header.width, y: bottom_line_y },
                        Color::BLACK);
 
     if ui_state.currently_loading_page {

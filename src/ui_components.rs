@@ -13,7 +13,7 @@ use crate::platform::{
 use crate::selection::Selection;
 use crate::ui::{
     FocusTarget,
-    HEADER_HEIGHT,
+    Rect,
     UI_BASIC_COLOR,
     UI_BASIC_DARKER_COLOR,
     UIState,
@@ -442,16 +442,13 @@ impl Scrollbar {
         return self.update_scroll(content_scroll + content_scroll_diff);
     }
 
-    pub fn update_content_viewport_size(&mut self, content_viewport_width: f32, content_viewport_height: f32, content_scroll: f32) {
-        if self.vertical {
-            self.content_viewport_size = content_viewport_height;
-            self.height = content_viewport_height;
-            self.x = content_viewport_width; //TODO: the x should be controlled from the outside, because they decide where this component is
-        } else {
-            self.content_viewport_size = content_viewport_width;
-            self.width = content_viewport_width;
-            self.y = content_viewport_height + HEADER_HEIGHT; //TODO: the y should be controlled from the outside, because they decide where this component is
-        }
+    pub fn set_bounds(&mut self, bounds: &Rect, content_scroll: f32) {
+        self.x = bounds.x;
+        self.y = bounds.y;
+        self.width = bounds.width;
+        self.height = bounds.height;
+        self.content_viewport_size = if self.vertical { bounds.height } else { bounds.width };
+
         self.update_content_size(self.content_size, content_scroll);
     }
 

@@ -385,6 +385,14 @@ impl ElementDomNode {
             child.borrow_mut().mark_all_as_dirty();
         }
     }
+
+    pub fn mark_all_as_clean(&mut self) {
+        self.dirty = false;
+
+        for child in &self.children {
+            child.borrow_mut().mark_all_as_clean();
+        }
+    }
 }
 
 

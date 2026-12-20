@@ -549,22 +549,8 @@ pub fn collect_content_nodes_in_walk_order_for_normal_flow(node: &Rc<RefCell<Lay
 pub fn compute_layout(node: &Rc<RefCell<LayoutNode>>, top_left_x: f32, top_left_y: f32, font_context: &FontContext,
                       only_update_block_vertical_position: bool, force_full_layout: bool, available_width: f32) {
     compute_layout_for_node(node, top_left_x, top_left_y, font_context, only_update_block_vertical_position, force_full_layout, available_width, true);
-
-    reset_dirtyness(node);
 }
 
-fn reset_dirtyness(node: &Rc<RefCell<LayoutNode>>) {
-    let node = node.borrow();
-
-    if node.from_dom_node.is_some() {
-        let dom_node = node.from_dom_node.as_ref().unwrap();
-        RefCell::borrow_mut(dom_node).dirty = false;
-    }
-
-    for child in &node.children {
-        reset_dirtyness(child);
-    }
-}
 
 //This function is responsible for setting the correct css boxes on the node, and all its children, and updating content if needed (sync with DOM)
 //TODO: we now pass in top_left x and y, but I think we should compute the positions just for layout, and offset for UI in the render phase...

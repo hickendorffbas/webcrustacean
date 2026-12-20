@@ -1,8 +1,8 @@
 use crate::network::url::Url;
 
 use super::js_interpreter::JsInterpreter;
-use super::js_lexer;
 use super::js_parser;
+use super::js_parser::js_lexer;
 use super::js_values::JsValue;
 
 

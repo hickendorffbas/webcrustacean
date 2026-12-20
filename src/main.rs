@@ -55,11 +55,8 @@ use crate::navigation::{
 };
 use crate::renderer::render;
 use crate::resource_loader::{CookieStore, ResourceLoader};
-use crate::script::{
-    js_interpreter,
-    js_lexer,
-    js_parser
-};
+use crate::script::{js_interpreter, js_parser};
+use crate::script::js_parser::js_lexer;
 use crate::selection::{
     Selection,
     SelectionRect,

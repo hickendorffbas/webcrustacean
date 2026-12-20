@@ -1,7 +1,6 @@
 use std::rc::Rc;
 
 use crate::script::js_ast::*;
-use crate::script::js_lexer::{JsToken, JsTokenWithLocation};
 use crate::script::js_parser::{
     ParseError,
     ParseErrorType,
@@ -11,6 +10,7 @@ use crate::script::js_parser::{
     keyword_token_as_property_name,
     pratt_parse_expression,
 };
+use crate::script::js_parser::js_lexer::{JsToken, JsTokenWithLocation};
 
 
 pub(super) fn parse_binding_pattern(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut ParserState) -> ParseResult<JsAstAssignmentPattern> {

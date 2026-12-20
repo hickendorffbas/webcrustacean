@@ -1,13 +1,13 @@
+pub mod js_lexer;
+pub mod patterns;
+
 use std::mem;
 use std::rc::Rc;
 
 use crate::network::url::Url;
 use crate::script::js_ast::*;
 use crate::script::js_console;
-use crate::script::js_lexer::{JsToken, JsTokenWithLocation};
-
-
-mod patterns;
+use crate::script::js_parser::js_lexer::{JsToken, JsTokenWithLocation};
 
 
 struct ParserState {

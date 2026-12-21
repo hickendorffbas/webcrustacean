@@ -43,6 +43,12 @@ struct ActiveJob {
 }
 
 
+pub enum LoadedResource {
+    Text { body: String, mime_type: Option<String>, url: Url },
+    Image(Rc<RgbaImage>),
+}
+
+
 pub struct ResourceLoader {
     scheduler: JobScheduler,
     active_jobs: Vec<ActiveJob>, //TODO: should these not live on the job scheduler?
@@ -102,37 +108,14 @@ impl ResourceLoader {
             return false;
         }
 
-        let mut active_job = self.active_jobs.remove(finished_job_position.unwrap());
+        let active_job = self.active_jobs.remove(finished_job_position.unwrap());
 
         match finshed_job_result.unwrap() {
             JobResult::ResourceRequestResultString { value } => {
                 match value {
                     ResourceRequestResult::Success { body, new_cookies, domain, mime_type } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
-
-                        match &mut active_job.follow_up_task.payload {
-                            TaskPayload::ParseJs { source_url: _source_url, script_data } => {
-                                *script_data = body;
-                            },
-                            TaskPayload::ParseCss { css_data } => {
-                                if mime_type.is_none() || mime_type.unwrap() == "text/css" {
-                                    *css_data = body;
-                                } else {
-                                    //TODO: log a warning in the devtools
-                                    *css_data = String::new();
-                                }
-                            },
-                            TaskPayload::StartParseHtml { html, url } => {
-                                *html = body;
-                                *url = active_job.request.url;
-                            },
-                            _ => {
-                                panic!("Unsupported task payload for this jobresult");
-                            }
-                        }
-
-                        active_job.follow_up_task.ready = true;
-                        task_store.push(active_job.follow_up_task);
+                        make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Text { body, mime_type, url: active_job.request.url }, task_store);
                     },
                     ResourceRequestResult::NotFound { url, method } => {
 
@@ -228,17 +211,7 @@ impl ResourceLoader {
                     },
                 };
 
-                match &mut active_job.follow_up_task.payload {
-                    TaskPayload::SetImageOnDomNode { dom_node_id: _, image  } => {
-                        *image = Some(Rc::from(image_result));
-                    },
-                    _ => {
-                        panic!("Unsupported task payload for this jobresult");
-                    }
-                }
-
-                active_job.follow_up_task.ready = true;
-                task_store.push(active_job.follow_up_task);
+                make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Image(Rc::from(image_result)), task_store);
             },
         }
 
@@ -273,6 +246,36 @@ fn finish_text_job_as_not_found(mut follow_up_task: Task, navigation_action: Opt
     //TODO: eventually we should probably send some information back about the failure
     follow_up_task.ready = true;
     task_store.push(follow_up_task);
+}
+
+
+fn make_follow_up_task_ready(mut task: Task, resource: LoadedResource, task_store: &mut Vec<Task>) {
+    match (&mut task.payload, resource) {
+        (TaskPayload::ParseJs { script_data, .. }, LoadedResource::Text { body, .. }) => {
+            *script_data = body;
+        },
+        (TaskPayload::ParseCss { css_data }, LoadedResource::Text { body, mime_type, .. }) => {
+            if mime_type.is_none() || mime_type.unwrap() == "text/css" {
+                *css_data = body;
+            } else {
+                //TODO: log a warning in the devtools
+                *css_data = String::new();
+            }
+        },
+        (TaskPayload::StartParseHtml { html, url: payload_url }, LoadedResource::Text { body, url, .. }) => {
+            *html = body;
+            *payload_url = url;
+        },
+        (TaskPayload::SetImageOnDomNode { image, .. }, LoadedResource::Image(image_result)) => {
+            *image = Some(image_result);
+        },
+        _ => {
+            panic!("Unsupported task payload for this resource");
+        }
+    }
+
+    task.ready = true;
+    task_store.push(task);
 }
 
 

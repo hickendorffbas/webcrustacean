@@ -42,7 +42,7 @@ pub struct Document {
 impl Document {
     pub fn new(base_url: Url) -> Document {
 
-        let style_context = StyleContext { user_agent_sheet: get_user_agent_style_sheet(), author_sheet: vec![] };
+        let style_context = StyleContext { user_agent_sheet: get_user_agent_style_sheet(), author_sheets: Vec::new() };
 
         return Document { document_node: Rc::from(RefCell::from(ElementDomNode::new_empty())),
                           all_nodes: HashMap::new(), style_context, base_url };

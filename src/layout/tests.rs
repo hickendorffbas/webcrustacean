@@ -28,7 +28,7 @@ fn test_basic_paragraph_layout() {
     let mut all_nodes = HashMap::new();
     build_all_nodes_from_document_node(&main_dom_node, &mut all_nodes);
 
-    let style_context = StyleContext { user_agent_sheet: Vec::new() , author_sheet: Vec::new() };
+    let style_context = StyleContext { user_agent_sheet: Vec::new() , author_sheets: Vec::new() };
     let font_context = FontContext::new();
 
     let document = Document {

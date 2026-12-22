@@ -9,7 +9,11 @@ use crate::dom::{
 use crate::html_parser::lexer::{Lexer, Token};
 use crate::network::url::Url;
 use crate::script::js_console;
-use crate::style::{css_lexer, css_parser};
+use crate::style::{
+    AuthorSheet,
+    css_lexer,
+    css_parser
+};
 
 mod lexer;
 #[cfg(test)] mod tests;
@@ -30,7 +34,7 @@ pub enum ParserState {
     ShouldDownloadScript(Url),
     ShouldDownloadStylesheet(Url),
     ShouldExecuteScript { script: String, source_url: Url },
-    WaitingForScriptOrStyleRun { task_id: usize },
+    WaitingForScriptRun { task_id: usize },
     Done,
 }
 
@@ -306,7 +310,7 @@ impl HtmlParser {
                     let style_tokens = css_lexer::lex_css(content, self.last_line_idx as u32, self.last_char_idx as u32);
                     let styles = css_parser::parse_css(&style_tokens);
 
-                    self.document.style_context.author_sheet.extend(styles);
+                    self.document.style_context.author_sheets.push(AuthorSheet { task_id: None, rules: styles });
                 }
                 if node.borrow().name.as_ref().unwrap().as_str() == "link" {
                     let rel = node.borrow().get_attribute_value("rel");

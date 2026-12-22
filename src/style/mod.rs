@@ -27,7 +27,7 @@ use crate::style::css_properties::{
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct StyleContext {
     pub user_agent_sheet: Vec<StyleRule>,
-    pub author_sheet: Vec<StyleRule>,
+    pub author_sheets: Vec<AuthorSheet>,
 }
 
 
@@ -38,6 +38,13 @@ pub enum AtRule {
     Supports(String),
     Container(String),
     Keyframes(String),
+}
+
+
+#[cfg_attr(debug_assertions, derive(Debug))]
+pub struct AuthorSheet {
+    pub task_id: Option<usize>,  //Inline styles dont have a task
+    pub rules: Vec<StyleRule>,
 }
 
 
@@ -148,21 +155,23 @@ pub fn resolve_full_styles_for_dom_node(dom_node: &Rc<RefCell<ElementDomNode>>, 
         rule_idx += 1;
     }
 
-    for style_rule in &style_context.author_sheet {
-        if style_rule_applies(&style_rule, &dom_node, all_dom_nodes) {
-            active_style_rules.push(
-                ActiveStyleRule {
-                    declaration: style_rule.declaration.clone(),
-                    origin: Origin::Author,
-                    definition_order: rule_idx,
-                    element_attached: false,
-                    specificity_a_id: 0, //TODO: implement
-                    specificity_b_class: 0, //TODO: implement
-                    specificity_c_type: 0, //TODO: implement
-                }
-            );
+    for sheet in &style_context.author_sheets {
+        for style_rule in &sheet.rules {
+            if style_rule_applies(&style_rule, &dom_node, all_dom_nodes) {
+                active_style_rules.push(
+                    ActiveStyleRule {
+                        declaration: style_rule.declaration.clone(),
+                        origin: Origin::Author,
+                        definition_order: rule_idx,
+                        element_attached: false,
+                        specificity_a_id: 0, //TODO: implement
+                        specificity_b_class: 0, //TODO: implement
+                        specificity_c_type: 0, //TODO: implement
+                    }
+                );
+            }
+            rule_idx += 1;
         }
-        rule_idx += 1;
     }
 
     for declaration in &dom_node.borrow().inline_style {

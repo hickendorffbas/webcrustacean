@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use crate::color::Color;
 use crate::dom::{ElementDomNode, TagName};
 use crate::style::{
+    AuthorSheet,
     compute_styles,
     css_lexer,
     css_parser,
@@ -33,6 +34,11 @@ fn make_element_node(dom_node_id: usize, parent_node_id: usize, name: String) ->
 }
 
 
+fn make_author_sheets(rules: Vec<StyleRule>) -> Vec<AuthorSheet> {
+    return vec![ AuthorSheet { task_id: None, rules } ];
+}
+
+
 #[test]
 fn test_basic_style_resolving() {
     let document_node_id = 0;
@@ -43,7 +49,7 @@ fn test_basic_style_resolving() {
     all_dom_nodes.insert(dom_node_id, Rc::clone(&dom_node));
 
     let style_rules = vec![ StyleRule::make_for_tag_name("b", CssPropertyValue::BackgroundColor(Color::BLUE)) ];
-    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: style_rules };
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheets: make_author_sheets(style_rules) };
     let resolved_styles = resolve_full_styles_for_dom_node(&dom_node, &all_dom_nodes, &style_context);
 
     assert_eq!(resolved_styles.background_color(), Color::BLUE);
@@ -64,7 +70,7 @@ fn test_inherit_style_from_parent() {
     all_dom_nodes.insert(parent_node_id, Rc::clone(&parent_node));
 
     let style_rules = vec![ StyleRule::make_for_tag_name("h3", CssPropertyValue::FontSize(FontSize::Px(50.0))) ];
-    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: style_rules };
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheets: make_author_sheets(style_rules) };
 
     compute_styles(&parent_node, &all_dom_nodes, &style_context);
 
@@ -87,7 +93,7 @@ fn test_cascade() {
     ];
     let ua_styles = vec![ StyleRule::make_for_tag_name("b", CssPropertyValue::Color(Color::new(255, 0, 0))) ];
 
-    let style_context = StyleContext { user_agent_sheet: ua_styles, author_sheet: style_rules };
+    let style_context = StyleContext { user_agent_sheet: ua_styles, author_sheets: make_author_sheets(style_rules) };
 
     let resolved_styles = resolve_full_styles_for_dom_node(&dom_node, &all_dom_nodes, &style_context);
 
@@ -106,7 +112,7 @@ fn test_resolve_display_with_multiple_keywords() {
     all_dom_nodes.insert(dom_node_id, Rc::clone(&dom_node));
 
     let tokens = css_lexer::lex_css("b { display: block flex; }", 1, 1);
-    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: css_parser::parse_css(&tokens) };
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheets: make_author_sheets(css_parser::parse_css(&tokens)) };
     let resolved_styles = resolve_full_styles_for_dom_node(&dom_node, &all_dom_nodes, &style_context);
 
     assert_eq!(resolved_styles.display(), Display::Inline); //For now multiple values don't work yet, so we fallback to the default (but without crashing)
@@ -131,7 +137,7 @@ fn test_general_sibling_combinator_matches_later_sibling() {
     all_dom_nodes.insert(p_node_id, Rc::clone(&p_node));
 
     let tokens = css_lexer::lex_css("h1 ~ p { color: red; }", 1, 1);
-    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: css_parser::parse_css(&tokens) };
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheets: make_author_sheets(css_parser::parse_css(&tokens)) };
     let resolved_styles = resolve_full_styles_for_dom_node(&p_node, &all_dom_nodes, &style_context);
 
     assert_eq!(resolved_styles.color(), Color::new(255, 0, 0));
@@ -159,7 +165,7 @@ fn test_first_child_pseudoclass_matches_only_first_element_child() {
     all_dom_nodes.insert(second_li_node_id, Rc::clone(&second_li_node));
 
     let tokens = css_lexer::lex_css("li:first-child { color: red; }", 1, 1);
-    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheet: css_parser::parse_css(&tokens) };
+    let style_context = StyleContext { user_agent_sheet: Vec::new(), author_sheets: make_author_sheets(css_parser::parse_css(&tokens)) };
     let first_li_styles = resolve_full_styles_for_dom_node(&first_li_node, &all_dom_nodes, &style_context);
     let second_li_styles = resolve_full_styles_for_dom_node(&second_li_node, &all_dom_nodes, &style_context);
 

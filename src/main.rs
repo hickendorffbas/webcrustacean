@@ -155,6 +155,8 @@ fn main() -> Result<(), String> {
 
         let start_tasks_processing_instant = Instant::now();
 
+        let mut style_sheet_was_loaded = false;
+
         //TODO: the below code that runs the tasks probably needs to be in some other file (make task_store a module?), but belongs here controlflow wise:
         for task in task_store.iter_mut() {
             if task.ready && !task.finished { //TODO: we might want to clean up finished tasks at some point, but cannot do so directly, because things
@@ -172,7 +174,14 @@ fn main() -> Result<(), String> {
                     TaskPayload::ParseCss { css_data } => {
                         let css_tokens = css_lexer::lex_css(&css_data, 1, 1);
                         let styles = css_parser::parse_css(&css_tokens);
-                        html_parser.document.style_context.author_sheet.extend(styles);
+
+                        for sheet_slot in html_parser.document.style_context.author_sheets.iter_mut() {
+                            if sheet_slot.task_id == Some(task.id) {
+                                sheet_slot.rules = styles;
+                                style_sheet_was_loaded = true;
+                                break;
+                            }
+                        }
                     },
                     TaskPayload::StartParseHtml { html, url } => {
                         //TODO: we probably want to get the url from some browsing context, not directly from the UI
@@ -203,7 +212,7 @@ fn main() -> Result<(), String> {
 
         let work_was_performed = progress_html_parser(&mut html_parser, &mut resource_loader, &cookie_store, &mut task_store);
 
-        if work_was_performed {
+        if work_was_performed || style_sheet_was_loaded {
             let document = &mut html_parser.document;
 
             compute_styles(&document.document_node, &document.all_nodes, &document.style_context);

@@ -145,9 +145,12 @@ fn main() -> Result<(), String> {
     let mut html_parser = HtmlParser::new(starting_nav_action.url());
     let mut task_store: Vec<Task> = Vec::new();
 
+    let mut needs_redraw = true;
+    let mut cursor_was_visible = false;
+
+
     start_navigate(&starting_nav_action, &platform, &mut ui_state, &cookie_store, &mut resource_loader, &mut html_parser);
     let navigation_start_instant = Instant::now();
-
 
     let mut event_pump = platform.sdl_context.event_pump()?;
     'main_loop: loop {
@@ -206,13 +209,18 @@ fn main() -> Result<(), String> {
 
         while resource_loader.handle_possible_finished_job(&platform, &mut task_store, &mut cookie_store, &mut ui_state) {}
 
+        let was_loading_at_start_of_frame = ui_state.currently_loading_page;
         ui_state.currently_loading_page = resource_loader.any_jobs_in_progress()
                                           || !html_parser.is_done()
                                           || task_store.iter().any(|task| task.ready && !task.finished);
+        if was_loading_at_start_of_frame || ui_state.currently_loading_page {
+            needs_redraw = true;
+        }
 
         let work_was_performed = progress_html_parser(&mut html_parser, &mut resource_loader, &cookie_store, &mut task_store);
 
         if work_was_performed || style_sheet_was_loaded {
+            needs_redraw = true;
             let document = &mut html_parser.document;
 
             compute_styles(&document.document_node, &document.all_nodes, &document.style_context);
@@ -235,6 +243,7 @@ fn main() -> Result<(), String> {
                     break 'main_loop;
                 },
                 SdlEvent::Window { win_event, .. } => {
+                    needs_redraw = true;
                     match win_event {
                         sdl2::event::WindowEvent::SizeChanged(width, height) => {
                             ui_state.update_window_dimensions(width as f32, height as f32);
@@ -248,6 +257,7 @@ fn main() -> Result<(), String> {
                     mouse_state.y = mouse_y;
 
                     if mouse_state.left_down {
+                        needs_redraw = true;
                         let selection = Selection { point1_x: mouse_state.click_start_x as f32 + ui_state.current_scroll_x as f32,
                                                     point1_y: mouse_state.click_start_y as f32 + ui_state.current_scroll_y as f32,
                                                     point2_x: mouse_x as f32 + ui_state.current_scroll_x as f32,
@@ -281,6 +291,7 @@ fn main() -> Result<(), String> {
                     }
                 },
                 SdlEvent::MouseButtonDown { mouse_btn: MouseButton::Left, x: mouse_x, y: mouse_y, .. } => {
+                    needs_redraw = true;
                     mouse_state.x = mouse_x;
                     mouse_state.y = mouse_y;
                     mouse_state.click_start_x = mouse_x;
@@ -292,6 +303,7 @@ fn main() -> Result<(), String> {
                     ui::handle_possible_ui_mouse_down(&full_layout_tree.borrow().root_node, &html_parser.document, &mut platform, &mut ui_state, mouse_x as f32, mouse_y as f32);
                 },
                 SdlEvent::MouseButtonUp { mouse_btn: MouseButton::Left, x: mouse_x, y: mouse_y, .. } => {
+                    needs_redraw = true;
                     mouse_state.x = mouse_x;
                     mouse_state.y = mouse_y;
                     mouse_state.left_down = false;
@@ -315,6 +327,7 @@ fn main() -> Result<(), String> {
                     }
                 },
                 SdlEvent::MouseWheel { x, y, direction, .. } => {
+                    needs_redraw = true;
                     match direction {
                         sdl2::mouse::MouseWheelDirection::Normal => {
                             //TODO: someday it might be nice to implement smooth scrolling (animate the movement over frames)
@@ -332,6 +345,7 @@ fn main() -> Result<(), String> {
                     }
                 },
                 SdlEvent::KeyDown { keycode, keymod, .. } => {
+                    needs_redraw = true;
                     if keycode.is_some() {
                         let key_code = platform.convert_key_code(&keycode.unwrap());
                         ui::handle_keyboard_input(&mut platform, None, key_code, &mut ui_state);
@@ -424,6 +438,7 @@ fn main() -> Result<(), String> {
                     }
                 },
                 SdlEvent::TextInput { text, .. } => {
+                    needs_redraw = true;
                     ui::handle_keyboard_input(&mut platform, Some(&text), None, &mut ui_state);
                 },
                 _ => {},
@@ -434,6 +449,7 @@ fn main() -> Result<(), String> {
         let document_has_dirty_nodes = html_parser.document.update_all_dom_nodes(&cookie_store, &mut resource_loader);
 
         if document_has_dirty_nodes {
+            needs_redraw = true;
             rebuild_dirty_layout_childs(&full_layout_tree.borrow().root_node, &html_parser.document, &platform.font_context);
 
             let mut content_nodes_in_selection_order = Vec::new();
@@ -449,18 +465,33 @@ fn main() -> Result<(), String> {
         ui_state.current_scroll_y = ui_state.main_scrollbar_vert.update_content_size(full_layout_tree.borrow().page_height(), ui_state.current_scroll_y);
         ui_state.current_scroll_x = ui_state.main_scrollbar_hori.update_content_size(full_layout_tree.borrow().page_width(), ui_state.current_scroll_x);
 
-        #[cfg(feature="timings")] let start_render_instant = Instant::now();
-        render(&mut platform, &full_layout_tree.borrow(), &mut ui_state);
-        #[cfg(feature="timings")] println!("render elapsed millis: {}", start_render_instant.elapsed().as_millis());
+        ui::update_animation_state(&mut ui_state);
+        let cursor_visible = ui_components::is_text_cursor_visible(&ui_state);
+        if cursor_visible != cursor_was_visible {
+            needs_redraw = true;
+        }
+        cursor_was_visible = cursor_visible;
 
-        if screenshot_requested && navigation_start_instant.elapsed() >= options.screenshot_delay {
+
+        let screenshot_due = screenshot_requested && navigation_start_instant.elapsed() >= options.screenshot_delay;
+
+        if needs_redraw || screenshot_due {
+            #[cfg(feature="timings")] let start_render_instant = Instant::now();
+            render(&mut platform, &full_layout_tree.borrow(), &mut ui_state);
+            #[cfg(feature="timings")] println!("render elapsed millis: {}", start_render_instant.elapsed().as_millis());
+        }
+
+        if screenshot_due {
             let screenshot_path = options.screenshot_path.as_ref().unwrap();
             platform.save_screenshot(screenshot_path)?;
             println!("Screenshot saved to {}", screenshot_path);
             break 'main_loop;
         }
 
-        platform.present();
+        if needs_redraw {
+            platform.present();
+            needs_redraw = false;
+        }
 
         frame_time_check(&start_loop_instant);
     }

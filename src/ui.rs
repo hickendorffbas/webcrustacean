@@ -163,7 +163,6 @@ impl UIState {
 }
 
 pub fn render_ui(platform: &mut Platform, ui_state: &mut UIState) {
-    update_animation_state(ui_state);
     render_header(platform, ui_state);
 
     ui_state.main_scrollbar_vert.render(platform);
@@ -240,6 +239,7 @@ pub fn handle_possible_ui_click(ui_state: &mut UIState, x: f32, y: f32) -> Optio
     return None;
 }
 
+
 pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>, document: &Document, platform: &mut Platform, ui_state: &mut UIState, x: f32, y: f32) -> Option<Url> {
     let mut any_text_field_has_focus = false;
 
@@ -296,6 +296,13 @@ pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>,
     clear_other_focus(ui_state, document);
 
     return None;
+}
+
+
+pub fn update_animation_state(ui_state: &mut UIState) {
+    let current_millis = SystemTime::now().duration_since(UNIX_EPOCH)
+                                   .expect("Time went backwards, please check if you entered a wormhole").as_millis();
+    ui_state.animation_tick = (current_millis % 10_000) as u32;
 }
 
 
@@ -372,11 +379,4 @@ fn render_spinner(platform: &mut Platform, ui_state: &UIState) {
     if number_of_blocks > 2 {
         platform.fill_rect(spinner_x_pos + (block_spacing * 2.0), spinner_y_pos, block_size, block_size, Color::BLACK, 255);
     }
-}
-
-
-fn update_animation_state(ui_state: &mut UIState) {
-    let current_millis = SystemTime::now().duration_since(UNIX_EPOCH)
-                            .expect("Time went backwards, please check if you entered a wormhole").as_millis();
-    ui_state.animation_tick = (current_millis % 10_000) as u32;
 }

@@ -48,6 +48,20 @@ impl PageComponent {
 }
 
 
+pub fn is_text_cursor_visible(ui_state: &UIState) -> bool {
+    match &ui_state.focus_target {
+        FocusTarget::AddressBar => return ui_state.addressbar.is_cursor_visible(ui_state),
+        FocusTarget::Component(component) => {
+            match &*component.borrow() {
+                PageComponent::TextField(text_field) => return text_field.is_cursor_visible(ui_state),
+                PageComponent::Button(_) => return false,
+            }
+        },
+        _ => return false,
+    }
+}
+
+
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct TextField {
     pub id: usize,
@@ -95,25 +109,26 @@ impl TextField {
 
         platform.render_text(&self.text, self.x + TEXT_FIELD_OFFSET_FROM_BORDER - x_offset, self.y + TEXT_FIELD_OFFSET_FROM_BORDER - y_offset, &self.font, Color::BLACK);
 
-        if self.has_focus(&ui_state.focus_target) && !self.has_selection_active() {
+        if self.is_cursor_visible(ui_state) {
+            let relative_cursor_position = if self.cursor_text_position == 0 {
+                0.0
+            } else {
+                self.char_position_mapping[self.cursor_text_position - 1]
+            };
 
-            //TODO: also we need to make sure we reset the cycle whenever the cursor is moved, so it stays visible while using the arrow keys quickly
-            let cursor_visible = ui_state.animation_tick % (CURSOR_BLINK_SPEED_MILLIS * 2) > CURSOR_BLINK_SPEED_MILLIS;
-            if cursor_visible {
-                let relative_cursor_position = if self.cursor_text_position == 0 {
-                    0.0
-                } else {
-                    self.char_position_mapping[self.cursor_text_position - 1]
-                };
-
-                let cursor_position = relative_cursor_position + self.x + TEXT_FIELD_OFFSET_FROM_BORDER;
-                let cursor_top_bottom_margin = 2.0;
-                let cursor_bottom_pos = (self.y + self.height) - cursor_top_bottom_margin;
-                platform.draw_line(Position { x: cursor_position - x_offset, y: self.y + cursor_top_bottom_margin - y_offset},
-                                   Position { x: cursor_position - x_offset, y: cursor_bottom_pos - y_offset },
-                                   Color::BLACK);
-            }
+            let cursor_position = relative_cursor_position + self.x + TEXT_FIELD_OFFSET_FROM_BORDER;
+            let cursor_top_bottom_margin = 2.0;
+            let cursor_bottom_pos = (self.y + self.height) - cursor_top_bottom_margin;
+            platform.draw_line(Position { x: cursor_position - x_offset, y: self.y + cursor_top_bottom_margin - y_offset},
+                               Position { x: cursor_position - x_offset, y: cursor_bottom_pos - y_offset },
+                               Color::BLACK);
         }
+    }
+
+    pub fn is_cursor_visible(&self, ui_state: &UIState) -> bool {
+        //TODO: also we need to make sure we reset the cycle whenever the cursor is moved, so it stays visible while using the arrow keys quickly
+        return self.has_focus(&ui_state.focus_target) && !self.has_selection_active() &&
+               ui_state.animation_tick % (CURSOR_BLINK_SPEED_MILLIS * 2) > CURSOR_BLINK_SPEED_MILLIS;
     }
 
     pub fn has_focus(&self, focus_target: &FocusTarget) -> bool {

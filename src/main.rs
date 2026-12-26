@@ -227,9 +227,6 @@ fn main() -> Result<(), String> {
             html_parser.document.document_node.borrow_mut().mark_all_as_clean();
         }
 
-        ui_state.current_scroll_y = ui_state.main_scrollbar_vert.update_content_size(full_layout_tree.borrow().page_height(), ui_state.current_scroll_y);
-        ui_state.current_scroll_x = ui_state.main_scrollbar_hori.update_content_size(full_layout_tree.borrow().page_width(), ui_state.current_scroll_x);
-
 
         #[cfg(feature="timings")] let start_event_pump_instant = Instant::now();
         for event in event_pump.poll_iter() {
@@ -448,6 +445,9 @@ fn main() -> Result<(), String> {
 
             html_parser.document.document_node.borrow_mut().mark_all_as_clean();
         }
+
+        ui_state.current_scroll_y = ui_state.main_scrollbar_vert.update_content_size(full_layout_tree.borrow().page_height(), ui_state.current_scroll_y);
+        ui_state.current_scroll_x = ui_state.main_scrollbar_hori.update_content_size(full_layout_tree.borrow().page_width(), ui_state.current_scroll_x);
 
         #[cfg(feature="timings")] let start_render_instant = Instant::now();
         render(&mut platform, &full_layout_tree.borrow(), &mut ui_state);

@@ -280,3 +280,14 @@ fn test_selector_after_functional_pseudoclass_is_not_a_pseudoclass() {
         (CssCombinator::None, SelectorType::Name, "li".to_owned()),
     ]);
 }
+
+
+#[test]
+fn test_nested_rule_after_unknown_property() {
+    let result = parse_css(".a { unknown-property: 1px; .b { color: red; } }");
+    let color_rule = result.iter().find(|rule| rule.declaration.value.property() == CssProperty::Color).unwrap();
+    assert_eq!(color_rule.selector.elements, vec![
+        (CssCombinator::Descendent, SelectorType::Class, "b".to_owned()),
+        (CssCombinator::None, SelectorType::Class, "a".to_owned()),
+    ]);
+}

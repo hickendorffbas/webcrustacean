@@ -513,6 +513,7 @@ fn parse_declaration(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>) 
                     if parsed_property.is_none() {
                         debug_log_warn(format!("Unknown css property: {}", ident));
                         skip_to_end_of_declaration(token_iterator);
+                        return None;
                     }
                 } else if parsed_value.is_none() {
                     match parse_value(token_iterator) {

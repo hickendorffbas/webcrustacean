@@ -22,7 +22,9 @@ pub const CULLING_MARGIN: f32 = 0.0;
 pub fn render(platform: &mut Platform, full_layout: &FullLayout, ui_state: &mut UIState) {
     platform.render_clear(Color::WHITE);
 
+    platform.set_clip_rect(ui_state.regions.content.x, ui_state.regions.content.y, ui_state.regions.content.width, ui_state.regions.content.height);
     render_layout_node(platform, ui_state, &full_layout.root_node.borrow());
+    platform.clear_clip_rect();
 
     render_ui(platform, ui_state);
 }

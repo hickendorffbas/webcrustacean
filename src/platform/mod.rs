@@ -105,6 +105,14 @@ impl Platform {
         self.canvas.set_blend_mode(BlendMode::NONE);
     }
 
+    pub fn set_clip_rect(&mut self, x: f32, y: f32, width: f32, height: f32) {
+        self.canvas.set_clip_rect(SdlRect::new(x as i32, y as i32, width as u32, height as u32));
+    }
+
+    pub fn clear_clip_rect(&mut self) {
+        self.canvas.set_clip_rect(None);
+    }
+
     pub fn fill_rect(&mut self, x: f32, y: f32, width: f32, height: f32, color: Color, alpha: u8) {
         self.canvas.set_draw_color(to_sdl_color(color, alpha));
 

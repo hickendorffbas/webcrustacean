@@ -133,6 +133,11 @@ fn parse_array_binding_pattern(tokens: &Vec<JsTokenWithLocation>, parser_state: 
                 parser_state.next();
                 break;
             },
+            JsToken::Comma => {
+                parser_state.next();
+                elements.push(None);
+                continue;
+            }
             JsToken::Identifier(name) => name.clone(),
             _ => {
                 todo!(); //TODO: some kind of error
@@ -140,7 +145,7 @@ fn parse_array_binding_pattern(tokens: &Vec<JsTokenWithLocation>, parser_state: 
         };
         parser_state.next();
 
-        elements.push(JsAstIdentifier { name });
+        elements.push(Some(JsAstIdentifier { name }));
 
         match &tokens[parser_state.cursor].token {
             JsToken::Comma => {
@@ -188,7 +193,7 @@ pub(super) fn expression_to_assignment_pattern(tokens: &Vec<JsTokenWithLocation>
                     JsAstArrayLiteralMember::Normal(js_ast_expression) => {
                         match js_ast_expression {
                             JsAstExpression::Identifier(target) => {
-                                targets.push(target);
+                                targets.push(Some(target));
                             },
                             _ => {
                                 todo!(); //TODO: some kind of error
@@ -197,6 +202,9 @@ pub(super) fn expression_to_assignment_pattern(tokens: &Vec<JsTokenWithLocation>
                     },
                     JsAstArrayLiteralMember::Spread(_) => {
                         todo!(); //TODO: implement
+                    },
+                    JsAstArrayLiteralMember::Hole => {
+                        targets.push(None);
                     }
                 }
             }

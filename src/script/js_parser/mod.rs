@@ -900,7 +900,6 @@ fn parse_array_literal(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Par
     expect(tokens, parser_state, JsToken::OpenBracket)?;
 
     let mut elements = Vec::new();
-    let mut first = true;
     loop {
 
         match &tokens[parser_state.cursor].token {
@@ -909,31 +908,10 @@ fn parse_array_literal(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Par
                 break;
             },
             JsToken::Comma => {
-                if first {
-                    todo!(); //TODO: this should be an error
-                }
                 parser_state.next();
+                elements.push(JsAstArrayLiteralMember::Hole);
+                continue;
             },
-            _ => {
-                if !first {
-                    todo!(); //TODO: this should be an error, because we expect a comma
-                }
-                //the first time we don't expect a comma, so we just don't do anything here
-            }
-        }
-
-        if !first {
-            //if there was a trailing comma, we can see a close bracket here
-            match &tokens[parser_state.cursor].token {
-                JsToken::CloseBracket => {
-                    parser_state.next();
-                    break;
-                },
-                _ => {},
-            }
-        }
-
-        match &tokens[parser_state.cursor].token {
             JsToken::Ellipsis => {
                 parser_state.next();
                 let expression = pratt_parse_expression(tokens, parser_state, 0, true)?;
@@ -945,7 +923,19 @@ fn parse_array_literal(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut Par
             },
         }
 
-        first = false;
+        match &tokens[parser_state.cursor].token {
+            JsToken::Comma => {
+                parser_state.next();
+            },
+            JsToken::CloseBracket => {
+                parser_state.next();
+                break;
+            },
+            _ => {
+                todo!(); //TODO: this should be an error
+            },
+        }
+
     }
     return ParseResult::Ok(JsAstExpression::ArrayLiteral(JsAstArrayLiteral { elements: elements }));
 }

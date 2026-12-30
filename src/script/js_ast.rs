@@ -769,7 +769,7 @@ fn access_property(object: JsValue, property: JsValue, js_interpreter: &mut JsIn
 pub enum JsAstAssignmentPattern {
     Target(Rc<JsAstExpression>),
     Object { properties: Vec<JsAstObjectPatternProperty>, rest: Option<JsAstIdentifier> },
-    Array(Vec<JsAstIdentifier>),
+    Array(Vec<Option<JsAstIdentifier>>),
 }
 impl JsAstAssignmentPattern {
     pub fn execute(&self, value_to_assign: JsValue, js_interpreter: &mut JsInterpreter) {
@@ -833,8 +833,10 @@ impl JsAstAssignmentPattern {
                 };
 
                 for (index, target) in targets.iter().enumerate() {
-                    let element = js_array.elements[index].clone();
-                    js_interpreter.set_reference(JsReference::Variable(target.name.clone()), element);
+                    if target.is_some() {
+                        let element = js_array.elements[index].clone();
+                        js_interpreter.set_reference(JsReference::Variable(target.as_ref().unwrap().name.clone()), element);
+                    }
                 }
             },
         }
@@ -1390,6 +1392,7 @@ impl JsAstObjectLiteral {
 pub enum JsAstArrayLiteralMember {
     Normal(JsAstExpression),
     Spread(JsAstExpression),
+    Hole,
 }
 
 
@@ -1410,6 +1413,10 @@ impl JsAstArrayLiteral {
                 JsAstArrayLiteralMember::Spread(js_ast_expression) => {
                     let value_to_spread = js_ast_expression.execute(js_interpreter);
                     spread_iterable_into(value_to_spread, &mut elements, js_interpreter);
+                },
+                JsAstArrayLiteralMember::Hole => {
+                    //TODO: runtime, we don't support holes yet, so for now we insert undefined
+                    elements.push(JsValue::Undefined);
                 }
             }
         }

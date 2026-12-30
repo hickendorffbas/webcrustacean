@@ -741,3 +741,8 @@ fn test_logical_or_assignment_only_assigns_when_falsy() {
                  var n = 1; var o = { get a() { return n; } }; o.a ||= 5; n = 2;
                  tester.export(wp.hooks * 10 + o.a);"#, JsValue::Number(32.0));
 }
+
+#[test]
+fn test_array_destructuring_with_skipped_element() {
+    assert_js(r#"var s; [,s] = [1, 2]; tester.export(s);"#, JsValue::Number(2.0));
+}

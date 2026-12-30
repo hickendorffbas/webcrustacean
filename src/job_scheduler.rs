@@ -1,6 +1,4 @@
 use std::collections::HashMap;
-use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{
     channel,
     Receiver,
@@ -15,48 +13,6 @@ use crate::resource_loader::{
     RequestType,
     ResourceRequestResult,
 };
-
-
-static NEXT_TASK_ID: AtomicUsize = AtomicUsize::new(1);
-pub fn get_next_task_id() -> usize { NEXT_TASK_ID.fetch_add(1, Ordering::Relaxed) }
-
-#[cfg_attr(debug_assertions, derive(Debug))]
-pub enum TaskPayload {
-    ParseJs { source_url: Url, script_data: String },
-    ParseCss { css_data: String },
-    StartParseHtml { html: String, url: Url },
-    SetImageOnDomNode { dom_node_id: usize, image: Option<Rc<RgbaImage>>}
-}
-
-//TODO: all this stuff should live in some task store module
-#[cfg_attr(debug_assertions, derive(Debug))]
-pub struct Task {
-    pub id: usize,
-    pub payload: TaskPayload,
-    pub ready: bool,
-    pub finished: bool,
-}
-impl Task {
-    pub fn new(payload: TaskPayload) -> Task {
-        return Task::new_with_id(get_next_task_id(), payload);
-    }
-    pub fn new_with_id(id: usize, payload: TaskPayload) -> Task {
-        return Task {
-            id,
-            payload,
-            ready: true,
-            finished: false,
-        };
-    }
-    pub fn new_task_not_yet_ready(payload: TaskPayload) -> Task {
-        return Task {
-            id: get_next_task_id(),
-            payload,
-            ready: false,
-            finished: false,
-        }
-    }
-}
 
 
 pub enum Job {

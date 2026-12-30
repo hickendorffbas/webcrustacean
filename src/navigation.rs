@@ -1,11 +1,15 @@
 use crate::debug::debug_log_info;
 use crate::dom::PostData;
 use crate::html_parser::{HtmlParser, ParserState};
-use crate::job_scheduler::{Task, TaskPayload};
 use crate::network::url::Url;
 use crate::platform::Platform;
 use crate::resource_loader::{CookieStore, ResourceLoader};
 use crate::style::AuthorSheet;
+use crate::task_store::{
+    Task,
+    TaskPayload,
+    TaskStore
+};
 use crate::ui::{self, UIState};
 
 
@@ -130,7 +134,7 @@ pub fn navigation_action_from_user(url: &str) -> NavigationAction {
 }
 
 
-pub fn progress_html_parser(parser: &mut HtmlParser, resource_loader: &mut ResourceLoader, cookie_store: &CookieStore, task_store: &mut Vec<Task>) -> bool {
+pub fn progress_html_parser(parser: &mut HtmlParser, resource_loader: &mut ResourceLoader, cookie_store: &CookieStore, task_store: &mut TaskStore) -> bool {
     let mut any_work_was_performed = false;
 
     while !parser.is_done() {
@@ -147,22 +151,10 @@ pub fn progress_html_parser(parser: &mut HtmlParser, resource_loader: &mut Resou
                 parser.state = state;
                 return false;
             },
-            ParserState::WaitingForContent { task_id } => {
-                for task in task_store.iter() {
-                    if task.id == task_id && task.finished {
-                        parser.state = ParserState::ContinueParsing;
-                        return any_work_was_performed;
-                    }
-                }
-                parser.state = state;
-                return any_work_was_performed;
-            },
-            ParserState::WaitingForScriptRun { task_id } => {
-                for task in task_store.iter() {
-                    if task.id == task_id && task.finished {
-                        parser.state = ParserState::ContinueParsing;
-                        return any_work_was_performed;
-                    }
+            ParserState::WaitingForContent { task_id } | ParserState::WaitingForScriptRun { task_id } => {
+                if task_store.is_finished(task_id) {
+                    parser.state = ParserState::ContinueParsing;
+                    return any_work_was_performed;
                 }
                 parser.state = state;
                 return any_work_was_performed;
@@ -179,9 +171,7 @@ pub fn progress_html_parser(parser: &mut HtmlParser, resource_loader: &mut Resou
                 resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), future_task, None);
             },
             ParserState::ShouldExecuteScript { script, source_url } => {
-                let task = Task::new(TaskPayload::ParseJs { source_url, script_data: script });
-                let task_id = task.id;
-                task_store.push(task);
+                let task_id = task_store.add_script_task(source_url, script);
                 parser.state = ParserState::WaitingForScriptRun { task_id };
                 return any_work_was_performed;
             },

@@ -14,6 +14,7 @@ mod resource_loader;
 mod script;
 mod selection;
 mod style;
+mod task_store;
 mod tracking_iterator;
 mod ui;
 mod ui_components;
@@ -46,7 +47,6 @@ use crate::layout::{
     FullLayout,
     rebuild_dirty_layout_childs,
 };
-use crate::job_scheduler::{Task, TaskPayload};
 use crate::navigation::{
     NavigationAction,
     NavigationActionType,
@@ -55,18 +55,13 @@ use crate::navigation::{
 };
 use crate::renderer::render;
 use crate::resource_loader::{CookieStore, ResourceLoader};
-use crate::script::{js_interpreter, js_parser};
-use crate::script::js_parser::js_lexer;
 use crate::selection::{
     Selection,
     SelectionRect,
     set_selection_regions
 };
-use crate::style::{
-    compute_styles,
-    css_lexer,
-    css_parser,
-};
+use crate::style::compute_styles;
+use crate::task_store::TaskStore;
 use crate::ui::{
     CONTENT_TOP_LEFT_X,
     CONTENT_TOP_LEFT_Y,
@@ -143,7 +138,7 @@ fn main() -> Result<(), String> {
 
     let full_layout_tree = RefCell::from(FullLayout::new_empty());
     let mut html_parser = HtmlParser::new(starting_nav_action.url());
-    let mut task_store: Vec<Task> = Vec::new();
+    let mut task_store = TaskStore::new();
 
     let mut needs_redraw = true;
     let mut cursor_was_visible = false;
@@ -153,66 +148,17 @@ fn main() -> Result<(), String> {
     let navigation_start_instant = Instant::now();
 
     let mut event_pump = platform.sdl_context.event_pump()?;
+
     'main_loop: loop {
         let start_loop_instant = Instant::now();
-
-        let start_tasks_processing_instant = Instant::now();
-
-        let mut style_sheet_was_loaded = false;
-
-        //TODO: the below code that runs the tasks probably needs to be in some other file (make task_store a module?), but belongs here controlflow wise:
-        for task in task_store.iter_mut() {
-            if task.ready && !task.finished { //TODO: we might want to clean up finished tasks at some point, but cannot do so directly, because things
-                                              //      might trigger on the task being done (maybe the one blocking on it should clean it up?)
-
-                match &task.payload {
-                    TaskPayload::ParseJs { source_url, script_data } => {
-                        let js_tokens = js_lexer::lex_js(&script_data, 1, 1);
-                        let script = js_parser::parse_js(&js_tokens, source_url);
-
-                        //TODO: for now we just execute the script, but we need to juse the correct execution context, so the right stuff is shared on the page
-                        let mut interpreter = js_interpreter::JsInterpreter::new();
-                        interpreter.run_script(&script);
-                    },
-                    TaskPayload::ParseCss { css_data } => {
-                        let css_tokens = css_lexer::lex_css(&css_data, 1, 1);
-                        let styles = css_parser::parse_css(&css_tokens);
-
-                        for sheet_slot in html_parser.document.style_context.author_sheets.iter_mut() {
-                            if sheet_slot.task_id == Some(task.id) {
-                                sheet_slot.rules = styles;
-                                style_sheet_was_loaded = true;
-                                break;
-                            }
-                        }
-                    },
-                    TaskPayload::StartParseHtml { html, url } => {
-                        //TODO: we probably want to get the url from some browsing context, not directly from the UI
-                        html_parser.start(html.clone(), url.clone());
-
-                    },
-                    TaskPayload::SetImageOnDomNode { dom_node_id, image } => {
-                        let node = html_parser.document.all_nodes.get(dom_node_id);
-                        if node.is_some() { //This can happen when we load a new page while the image was still loading
-                            node.unwrap().borrow_mut().set_image(image.as_ref().unwrap().clone(), task.id);
-                        }
-                    }
-                }
-
-                task.finished = true;
-                if start_tasks_processing_instant.elapsed().as_millis() >= MAX_TASK_MS_PER_FRAME {
-                    //stop processing tasks if we are over the time budget, so we keep the UI responsive.
-                    break;
-                }
-            }
-        }
+        let style_sheet_was_loaded = task_store.run_ready_tasks(&mut html_parser);
 
         while resource_loader.handle_possible_finished_job(&platform, &mut task_store, &mut cookie_store, &mut ui_state) {}
 
         let was_loading_at_start_of_frame = ui_state.currently_loading_page;
         ui_state.currently_loading_page = resource_loader.any_jobs_in_progress()
                                           || !html_parser.is_done()
-                                          || task_store.iter().any(|task| task.ready && !task.finished);
+                                          || task_store.any_tasks_ready();
         if was_loading_at_start_of_frame || ui_state.currently_loading_page {
             needs_redraw = true;
         }

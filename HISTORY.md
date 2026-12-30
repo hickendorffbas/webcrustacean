@@ -1,6 +1,7 @@
 0.10.0 [UNRELEASED]
 ===================
 - Support basic instanceof in javascript, and more operators
+- Only render frames where something changed
 
 
 0.9.0

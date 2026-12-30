@@ -13,17 +13,10 @@ use image::{
     RgbaImage
 };
 
-use crate::dom::PostData;
-use crate::navigation::{NavigationAction, NavigationActionType};
-use crate::platform::Platform;
-use crate::ui::{self, UIState};
-use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
 use crate::debug::{debug_log_info, debug_log_warn};
-use crate::job_scheduler::{
-    JobResult,
-    JobScheduler,
-    Task, TaskPayload,
-};
+use crate::dom::PostData;
+use crate::job_scheduler::{JobResult, JobScheduler};
+use crate::navigation::{NavigationAction, NavigationActionType};
 use crate::network::url::Url;
 use crate::network::{
     http_get_image,
@@ -32,6 +25,10 @@ use crate::network::{
     next_request_after_redirect,
     RedirectError,
 };
+use crate::platform::Platform;
+use crate::task_store::{Task, TaskStore};
+use crate::ui::{self, UIState};
+use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
 
 
 struct ActiveJob {
@@ -86,7 +83,7 @@ impl ResourceLoader {
         return self.active_jobs.len() > 0;
     }
 
-    pub fn handle_possible_finished_job(&mut self, platform: &Platform, task_store: &mut Vec<Task>, cookie_store: &mut CookieStore,
+    pub fn handle_possible_finished_job(&mut self, platform: &Platform, task_store: &mut TaskStore, cookie_store: &mut CookieStore,
                                         ui_state: &mut UIState) -> bool {
         //This method handles max 1 finished job, and returns whether one was handled
 
@@ -115,7 +112,7 @@ impl ResourceLoader {
                 match value {
                     ResourceRequestResult::Success { body, new_cookies, domain, mime_type } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
-                        make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Text { body, mime_type, url: active_job.request.url }, task_store);
+                        task_store.make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Text { body, mime_type, url: active_job.request.url });
                     },
                     ResourceRequestResult::NotFound { url, method } => {
 
@@ -211,7 +208,7 @@ impl ResourceLoader {
                     },
                 };
 
-                make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Image(Rc::from(image_result)), task_store);
+                task_store.make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Image(Rc::from(image_result)));
             },
         }
 
@@ -220,18 +217,9 @@ impl ResourceLoader {
 }
 
 
-fn finish_text_job_as_not_found(mut follow_up_task: Task, navigation_action: Option<NavigationAction>, url: &Url, method: &RequestType,
-                                task_store: &mut Vec<Task>) {
-    if let Some(navigation_action) = navigation_action {
-        match &mut follow_up_task.payload {
-            TaskPayload::StartParseHtml { html, url: payload_url } => {
-                *html = build_not_found_page(&navigation_action.url());
-                *payload_url = url.clone();
-            },
-            _ => {
-                panic!("Unsupported task payload for this jobresult");
-            }
-        }
+fn finish_text_job_as_not_found(follow_up_task: Task, navigation_action: Option<NavigationAction>, url: &Url, method: &RequestType, task_store: &mut TaskStore) {
+    let body = if let Some(navigation_action) = navigation_action {
+        build_not_found_page(&navigation_action.url())
     } else {
         let method_name = match method {
             RequestType::Get => "GET",
@@ -240,42 +228,12 @@ fn finish_text_job_as_not_found(mut follow_up_task: Task, navigation_action: Opt
 
         //TODO: send this to some dev-tools console in its own (network) category
         println!("[NETWORK] could not load {} {}", method_name, url.to_string());
-    }
+        String::new()
+    };
 
     //The html parser might be waiting on this task (for scripts), so we finish it with empty content to let parsing continue
     //TODO: eventually we should probably send some information back about the failure
-    follow_up_task.ready = true;
-    task_store.push(follow_up_task);
-}
-
-
-fn make_follow_up_task_ready(mut task: Task, resource: LoadedResource, task_store: &mut Vec<Task>) {
-    match (&mut task.payload, resource) {
-        (TaskPayload::ParseJs { script_data, .. }, LoadedResource::Text { body, .. }) => {
-            *script_data = body;
-        },
-        (TaskPayload::ParseCss { css_data }, LoadedResource::Text { body, mime_type, .. }) => {
-            if mime_type.is_none() || mime_type.unwrap() == "text/css" {
-                *css_data = body;
-            } else {
-                //TODO: log a warning in the devtools
-                *css_data = String::new();
-            }
-        },
-        (TaskPayload::StartParseHtml { html, url: payload_url }, LoadedResource::Text { body, url, .. }) => {
-            *html = body;
-            *payload_url = url;
-        },
-        (TaskPayload::SetImageOnDomNode { image, .. }, LoadedResource::Image(image_result)) => {
-            *image = Some(image_result);
-        },
-        _ => {
-            panic!("Unsupported task payload for this resource");
-        }
-    }
-
-    task.ready = true;
-    task_store.push(task);
+    task_store.make_follow_up_task_ready(follow_up_task, LoadedResource::Text { body, mime_type: None, url: url.clone() });
 }
 
 

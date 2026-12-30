@@ -6,7 +6,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::RgbaImage;
 
-use crate::job_scheduler::{Task, TaskPayload};
 use crate::navigation::NavigationAction;
 use crate::network::url::Url;
 use crate::platform::Platform;
@@ -21,6 +20,7 @@ use crate::style::{
     get_user_agent_style_sheet
 };
 use crate::style::css_properties::Styles;
+use crate::task_store::{Task, TaskPayload};
 use crate::ui_components::{
     Button,
     PageComponent,

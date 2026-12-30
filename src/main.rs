@@ -39,7 +39,6 @@ use sdl2::{
 
 use crate::cmd::parse_command_line_options;
 use crate::debug::debug_log_warn;
-use crate::dom::Document;
 use crate::html_parser::HtmlParser;
 use crate::layout::{
     collect_content_nodes_in_walk_order_for_normal_flow,
@@ -48,7 +47,6 @@ use crate::layout::{
     rebuild_dirty_layout_childs,
 };
 use crate::navigation::{
-    NavigationAction,
     NavigationActionType,
     progress_html_parser,
     start_navigate
@@ -96,16 +94,6 @@ fn frame_time_check(start_instant: &Instant) {
     } else {
         debug_log_warn(format!("we did not reach the target FPS, frametime: {}", millis_elapsed));
     }
-}
-
-
-fn handle_left_click(ui_state: &mut UIState, x: f32, y: f32, page_relative_mouse_y: f32, full_layout: &FullLayout, document: &Document) -> NavigationAction {
-    let possible_url = ui::handle_possible_ui_click(ui_state, x, y);
-    if possible_url.is_some() {
-        return NavigationAction::new_get(possible_url.unwrap());
-    }
-
-    return full_layout.root_node.borrow().click(x, page_relative_mouse_y, document);
 }
 
 
@@ -244,8 +232,6 @@ fn main() -> Result<(), String> {
                     mouse_state.click_start_y = mouse_y;
                     mouse_state.left_down = true;
 
-                    RefCell::borrow_mut(&full_layout_tree.borrow_mut().root_node).reset_selection();
-
                     ui::handle_possible_ui_mouse_down(&full_layout_tree.borrow().root_node, &html_parser.document, &mut platform, &mut ui_state, mouse_x as f32, mouse_y as f32);
                 },
                 SdlEvent::MouseButtonUp { mouse_btn: MouseButton::Left, x: mouse_x, y: mouse_y, .. } => {
@@ -263,8 +249,7 @@ fn main() -> Result<(), String> {
                     let was_dragging = abs_movement > 4;
 
                     if !was_dragging {
-                        let page_relative_mouse_y = mouse_y as f32 + ui_state.current_scroll_y;
-                        let navigation_action = handle_left_click(&mut ui_state, mouse_x as f32, mouse_y as f32, page_relative_mouse_y, &full_layout_tree.borrow(), &html_parser.document);
+                        let navigation_action = ui::handle_left_click(&mut ui_state, mouse_x as f32, mouse_y as f32, &full_layout_tree.borrow(), &html_parser.document);
 
                         //TODO: we should do this above in the next loop, just schedule the action for the next loop?
                         if navigation_action.action_type != NavigationActionType::None {
@@ -301,8 +286,7 @@ fn main() -> Result<(), String> {
                                 let mut text_for_clipboard = String::new();
 
                                 match ui_state.focus_target {
-                                    FocusTarget::None => {},
-                                    FocusTarget::MainContent => {
+                                    FocusTarget::MainContent | FocusTarget::None => {
                                         full_layout_tree.borrow().root_node.borrow().get_selected_text(&mut text_for_clipboard);
                                     },
                                     FocusTarget::AddressBar => {

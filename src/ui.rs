@@ -5,8 +5,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::color::Color;
 use crate::dom::Document;
-use crate::layout::LayoutNode;
-use crate::navigation::History;
+use crate::layout::{FullLayout, LayoutNode};
+use crate::navigation::{History, NavigationAction};
 use crate::network::url::Url;
 use crate::platform::{
     KeyCode,
@@ -40,10 +40,18 @@ pub struct Rect {
     pub height: f32,
 }
 impl Rect {
-    #[allow(unused)] //TODO: use for checking clicks etc.
     pub fn contains(&self, x: f32, y: f32) -> bool {
         return self.x <= x && self.x + self.width > x && self.y <= y && self.y + self.height > y;
     }
+}
+
+
+pub enum UiRegionType {
+    Header,
+    Content,
+    ScrollbarVert,
+    ScrollbarHori,
+    ScrollbarCorner,
 }
 
 
@@ -63,6 +71,15 @@ impl UiRegions {
         let content = Rect { x: 0.0, y: HEADER_HEIGHT, width: scrollbar_vert.x, height: scrollbar_hori.y - HEADER_HEIGHT };
 
         return UiRegions { header, content, scrollbar_vert, scrollbar_hori, scrollbar_corner }
+    }
+
+    pub fn region_at(&self, x: f32, y: f32) -> Option<UiRegionType> {
+        if self.header.contains(x, y)           { return Some(UiRegionType::Header); }
+        if self.content.contains(x, y)          { return Some(UiRegionType::Content); }
+        if self.scrollbar_vert.contains(x, y)   { return Some(UiRegionType::ScrollbarVert); }
+        if self.scrollbar_hori.contains(x, y)   { return Some(UiRegionType::ScrollbarHori); }
+        if self.scrollbar_corner.contains(x, y) { return Some(UiRegionType::ScrollbarCorner); }
+        return None;
     }
 }
 
@@ -226,65 +243,90 @@ pub fn handle_keyboard_input(platform: &mut Platform, input: Option<&String>, ke
 }
 
 
-pub fn handle_possible_ui_click(ui_state: &mut UIState, x: f32, y: f32) -> Option<Url> {
-    let possible_url = ui_state.back_button.click(x, y, &mut ui_state.history);
-    if possible_url.is_some() {
-        return possible_url;
+pub fn handle_left_click(ui_state: &mut UIState, x: f32, y: f32, full_layout: &FullLayout, document: &Document) -> NavigationAction {
+    match ui_state.regions.region_at(x, y) {
+        Some(UiRegionType::Header) => {
+            let possible_url = ui_state.back_button.click(x, y, &mut ui_state.history);
+            if possible_url.is_some() {
+                return NavigationAction::new_get(possible_url.unwrap());
+            }
+            let possible_url = ui_state.forward_button.click(x, y, &mut ui_state.history);
+            if possible_url.is_some() {
+                return NavigationAction::new_get(possible_url.unwrap());
+            }
+            return NavigationAction::new_none();
+        },
+        Some(UiRegionType::Content) => {
+            let page_relative_mouse_y = y + ui_state.current_scroll_y;
+            return full_layout.root_node.borrow().click(x, page_relative_mouse_y, document);
+        },
+        Some(UiRegionType::ScrollbarVert) | Some(UiRegionType::ScrollbarHori) | Some(UiRegionType::ScrollbarCorner) | None => {
+            return NavigationAction::new_none();
+        },
     }
-    let possible_url = ui_state.forward_button.click(x, y, &mut ui_state.history);
-    if possible_url.is_some() {
-        return possible_url;
-    }
-
-    return None;
 }
 
 
-pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>, document: &Document, platform: &mut Platform, ui_state: &mut UIState, x: f32, y: f32) -> Option<Url> {
+pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>, document: &Document, platform: &mut Platform, ui_state: &mut UIState, x: f32, y: f32) {
     let mut any_text_field_has_focus = false;
 
-    if ui_state.addressbar.is_inside(x, y) {
-        let had_focus = ui_state.addressbar.has_focus(&ui_state.focus_target);
-        ui_state.focus_target = FocusTarget::AddressBar;
-        ui_state.addressbar.mouse_down(x, y, had_focus);
-        any_text_field_has_focus = true;
-    } else if ui_state.main_scrollbar_hori.is_on_scrollblock(x, y) {
-        ui_state.focus_target = FocusTarget::ScrollBlockHori;
-    } else if ui_state.main_scrollbar_vert.is_on_scrollblock(x, y) {
-        ui_state.focus_target = FocusTarget::ScrollBlockVert;
-    } else {
+    match ui_state.regions.region_at(x, y) {
+        Some(UiRegionType::Header) => {
+            if ui_state.addressbar.is_inside(x, y) {
+                let had_focus = ui_state.addressbar.has_focus(&ui_state.focus_target);
+                ui_state.focus_target = FocusTarget::AddressBar;
+                ui_state.addressbar.mouse_down(x, y, had_focus);
+                any_text_field_has_focus = true;
+            } else {
+                ui_state.focus_target = FocusTarget::None;
+            }
+        },
+        Some(UiRegionType::ScrollbarHori) | Some(UiRegionType::ScrollbarVert) => {
+            if ui_state.main_scrollbar_hori.is_on_scrollblock(x, y) {
+                ui_state.focus_target = FocusTarget::ScrollBlockHori;
+            } else if ui_state.main_scrollbar_vert.is_on_scrollblock(x, y) {
+                ui_state.focus_target = FocusTarget::ScrollBlockVert;
+            } else {
+                ui_state.focus_target = FocusTarget::None;
+            }
+        },
+        Some(UiRegionType::Content) => {
+            root_layout_node.borrow_mut().reset_selection();
 
-        let mut component_found = false;
+            let mut component_found = false;
 
-        let possible_dom_node = root_layout_node.borrow().find_dom_node_at_position(x, y + ui_state.current_scroll_y);
-        if possible_dom_node.is_some() {
-            let dom_node = possible_dom_node.unwrap();
-            let borr_dom_node = dom_node.borrow();
-            if borr_dom_node.page_component.is_some() {
-                let rc_component_clone = borr_dom_node.page_component.as_ref().unwrap().clone();
+            let possible_dom_node = root_layout_node.borrow().find_dom_node_at_position(x, y + ui_state.current_scroll_y);
+            if possible_dom_node.is_some() {
+                let dom_node = possible_dom_node.unwrap();
+                let borr_dom_node = dom_node.borrow();
+                if borr_dom_node.page_component.is_some() {
+                    let rc_component_clone = borr_dom_node.page_component.as_ref().unwrap().clone();
 
-                let had_focus = match &ui_state.focus_target {
-                    FocusTarget::Component(component) => component.borrow().get_id() == rc_component_clone.borrow().get_id(),
-                    _ => false,
-                };
-                ui_state.focus_target = FocusTarget::Component(rc_component_clone);
-                component_found = true;
+                    let had_focus = match &ui_state.focus_target {
+                        FocusTarget::Component(component) => component.borrow().get_id() == rc_component_clone.borrow().get_id(),
+                        _ => false,
+                    };
+                    ui_state.focus_target = FocusTarget::Component(rc_component_clone);
+                    component_found = true;
 
-                match borr_dom_node.page_component.as_ref().unwrap().borrow_mut().deref_mut() {
-                    PageComponent::Button(_) => { },
-                    PageComponent::TextField(text_field) => {
-                        any_text_field_has_focus = true;
-                        text_field.mouse_down(x, y, had_focus);
-                    },
+                    match borr_dom_node.page_component.as_ref().unwrap().borrow_mut().deref_mut() {
+                        PageComponent::Button(_) => { },
+                        PageComponent::TextField(text_field) => {
+                            any_text_field_has_focus = true;
+                            text_field.mouse_down(x, y, had_focus);
+                        },
+                    }
                 }
             }
-        }
 
-        if !component_found {
-            //TODO: this is not always true (for example when clicking in the top bar but not in the addressbar), but for now we always set focus on the content
-            //      it would be more correct to check for the content window size, and set it to None otherwise
-            ui_state.focus_target = FocusTarget::MainContent;
-        }
+            if !component_found {
+                ui_state.focus_target = FocusTarget::MainContent;
+            }
+
+        },
+        Some(UiRegionType::ScrollbarCorner) | None => {
+            ui_state.focus_target = FocusTarget::None;
+        },
     }
 
     if any_text_field_has_focus {
@@ -294,8 +336,6 @@ pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>,
     }
 
     clear_other_focus(ui_state, document);
-
-    return None;
 }
 
 

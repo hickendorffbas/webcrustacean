@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::debug::debug_log_warn;
+use crate::script;
 
-use super::js_console;
 use super::js_interpreter::JsInterpreter;
 use super::js_values::{
     JsArray,
@@ -17,6 +17,7 @@ use super::js_values::{
     JsPropertyValue,
     JsValue,
 };
+
 
 pub type Script = Vec<JsAstStatement>;
 
@@ -262,8 +263,8 @@ impl JsAstForEach {
                     JsHeapObject::Object(js_object) => {
                         if self.is_for_of {
                             js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                            js_console::log_js_error(format!("Object is not iterable").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                  //      from setting it (so we can also show stack etc.)
+                            script::log_js_error(format!("Object is not iterable").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                              //      from setting it (so we can also show stack etc.)
                             return false;
                         }
 
@@ -650,16 +651,16 @@ impl JsAstBinOp {
                             },
                             JsHeapObject::Array(_) => {
                                 js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                                js_console::log_js_error(format!("target of 'in' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                                  //      from setting it (so we can also show stack etc.)
+                                script::log_js_error(format!("target of 'in' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                                              //      from setting it (so we can also show stack etc.)
                                 return JsValue::Undefined;
                             },
                         }
                     },
                     _ => {
                         js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                        js_console::log_js_error(format!("target of 'in' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                          //      from setting it (so we can also show stack etc.)
+                        script::log_js_error(format!("target of 'in' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                                      //      from setting it (so we can also show stack etc.)
                         return JsValue::Undefined;
                     }
                 }
@@ -673,8 +674,8 @@ impl JsAstBinOp {
                             JsHeapObject::Object(js_object) => {
                                 if js_object.callable.is_none() {
                                     js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                                    js_console::log_js_error(format!("right side  of 'instanceof' should be a callable object").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                                                           //      from setting it (so we can also show stack etc.)
+                                    script::log_js_error(format!("right side  of 'instanceof' should be a callable object").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                                                                       //      from setting it (so we can also show stack etc.)
                                     return JsValue::Undefined;
                                 }
                                 if !matches!(left_val, JsValue::Address(_)) {
@@ -689,8 +690,8 @@ impl JsAstBinOp {
                     _ => {},
                 }
                 js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                js_console::log_js_error(format!("target of 'instanceof' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                            //      from setting it (so we can also show stack etc.)
+                script::log_js_error(format!("target of 'instanceof' should be an object").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                                      //      from setting it (so we can also show stack etc.)
                 return JsValue::Undefined;
             },
             JsBinOp::NullishCoalescing => {
@@ -713,8 +714,8 @@ fn access_property(object: JsValue, property: JsValue, js_interpreter: &mut JsIn
         },
         _ => {
             js_interpreter.set_error(JsError::ReferenceError);
-            js_console::log_js_error(format!("not a valid object to access").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                        //      from setting it (so we can also show stack etc.)
+            script::log_js_error(format!("not a valid object to access").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                    //      from setting it (so we can also show stack etc.)
             return JsValue::Undefined;
         }
     };
@@ -778,7 +779,7 @@ impl JsAstAssignmentPattern {
                 let assignment_reference = match target.execute_for_reference(js_interpreter) {
                     Some(assignment_reference) => assignment_reference,
                     None => {
-                        js_console::log_js_error("Assignment failed, no valid target"); //TODO: this should include a line number (we need to build that generically)
+                        script::log_js_error("Assignment failed, no valid target"); //TODO: this should include a line number (we need to build that generically)
                         //TODO: we should stop evaluating on these kind of errors, so we should probably return a result or something
                         return
                     },
@@ -864,7 +865,7 @@ impl JsAstAssign {
                 let assignment_reference = match target.execute_for_reference(js_interpreter) {
                     Some(assignment_reference) => assignment_reference,
                     None => {
-                        js_console::log_js_error("Assignment failed, no valid target"); //TODO: this should include a line number (we need to build that generically)
+                        script::log_js_error("Assignment failed, no valid target"); //TODO: this should include a line number (we need to build that generically)
                         //TODO: we should stop evaluating on these kind of errors, so we should probably return a result or something
                         return JsValue::Undefined;
                     },
@@ -1059,8 +1060,8 @@ impl JsAstIdentifier {
             Some(value) => return value.clone(),
             None => {
                 js_interpreter.set_error(JsError::ReferenceError);
-                js_console::log_js_error(format!("variable not found: {}", self.name).as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                 //      from setting it (so we can also show stack etc.)
+                script::log_js_error(format!("variable not found: {}", self.name).as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                             //      from setting it (so we can also show stack etc.)
                 //TODO: errors like these should throw an exception (ReferenceError in this case) instead of returning undefined
                 return JsValue::Undefined;
             },
@@ -1153,7 +1154,7 @@ impl JsAstExpression {
                                 }
                             },
                             JsValue::Undefined => {
-                                js_console::log_js_error("Can't access property of undefined"); //TODO: this should include a line number (we need to build that generically)
+                                script::log_js_error("Can't access property of undefined"); //TODO: this should include a line number (we need to build that generically)
                                 //TODO: we should stop evaluating on these kind of errors, so we should probably return a result or something
                                 return None;
                             },
@@ -1198,15 +1199,15 @@ pub fn call_value(function: JsValue, arguments: &Vec<JsAstFunctionCallArgument>,
                 JsHeapObject::Object(js_object) => {
                     if js_object.callable.is_none() {
                         js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                        js_console::log_js_error(format!("object is not a function").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                //      from setting it (so we can also show stack etc.)
+                        script::log_js_error(format!("object is not a function").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                            //      from setting it (so we can also show stack etc.)
                         return JsValue::Undefined;
                     }
                 },
                 JsHeapObject::Array(_) => {
                     js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                    js_console::log_js_error(format!("object is not a function").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                            //      from setting it (so we can also show stack etc.)
+                    script::log_js_error(format!("object is not a function").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                        //      from setting it (so we can also show stack etc.)
                     return JsValue::Undefined;
                 },
             };
@@ -1218,15 +1219,15 @@ pub fn call_value(function: JsValue, arguments: &Vec<JsAstFunctionCallArgument>,
                         let to_log = evaluate_arguments(arguments, js_interpreter);
 
                         let string_to_log = to_log.into_iter().map(|arg| arg.to_js_string()).collect::<Vec<_>>().join(" ");
-                        js_console::print(string_to_log.as_str());
+                        script::print_js_output(string_to_log.as_str());
                         return JsValue::Undefined;
                     },
                     #[cfg(test)] JsBuiltinFunction::TesterExport => {
                         let mut arg_data = evaluate_arguments(arguments, js_interpreter);
                         if arg_data.len() != 1 {
                             js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-                            js_console::log_js_error(format!("Incorrect number of arguments").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                                         //      from setting it (so we can also show stack etc.)
+                            script::log_js_error(format!("Incorrect number of arguments").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                                     //      from setting it (so we can also show stack etc.)
                             return JsValue::Undefined;
                         }
 
@@ -1253,8 +1254,8 @@ pub fn call_value(function: JsValue, arguments: &Vec<JsAstFunctionCallArgument>,
         },
         _ => {
             js_interpreter.set_error(JsError::TypeError); //TODO: eventually we should actually throw this error
-            js_console::log_js_error(format!("object is not a function").as_str()); //TODO: eventually we want to trigger the logging of the error
-                                                                                    //      from setting it (so we can also show stack etc.)
+            script::log_js_error(format!("object is not a function").as_str()); //TODO: eventually we want to trigger the logging of the error
+                                                                                //      from setting it (so we can also show stack etc.)
             return JsValue::Undefined;
         },
     }
@@ -1285,7 +1286,7 @@ fn spread_iterable_into(value_to_spread: JsValue, target: &mut Vec<JsValue>, js_
             match object {
                 JsHeapObject::Object(_) => {
                     js_interpreter.set_error(JsError::TypeError);
-                    js_console::log_js_error("Object is not iterable");
+                    script::log_js_error("Object is not iterable");
                 },
                 JsHeapObject::Array(js_array) => {
                     for item in &js_array.elements {
@@ -1301,7 +1302,7 @@ fn spread_iterable_into(value_to_spread: JsValue, target: &mut Vec<JsValue>, js_
         },
         _ => {
             js_interpreter.set_error(JsError::TypeError);
-            js_console::log_js_error(&(value_to_spread.to_js_string() + " is not iterable"));
+            script::log_js_error(&(value_to_spread.to_js_string() + " is not iterable"));
         },
     }
 }

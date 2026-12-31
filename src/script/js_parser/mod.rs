@@ -5,8 +5,8 @@ use std::mem;
 use std::rc::Rc;
 
 use crate::network::url::Url;
+use crate::script;
 use crate::script::js_ast::*;
-use crate::script::js_console;
 use crate::script::js_parser::js_lexer::{JsToken, JsTokenWithLocation};
 
 
@@ -78,7 +78,7 @@ pub fn parse_js(tokens: &Vec<JsTokenWithLocation>, source_url: &Url) -> Script {
                 }
             }
             ParseResult::Err(error) => {
-                js_console::log_js_error(&error.error_message());
+                script::log_js_error(&error.error_message());
                 return Vec::new();
             }
         }

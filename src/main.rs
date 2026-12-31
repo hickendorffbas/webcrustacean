@@ -1,6 +1,7 @@
 mod cmd;
 mod color;
 mod debug;
+mod devtools;
 mod dom;
 mod html_parser;
 mod job_scheduler;
@@ -79,6 +80,7 @@ const NR_RESOURCE_LOADING_THREADS: usize = 4;
 const USER_AGENT: &str = network::UA_WEBCRUSTACEAN_UBUNTU;
 const DEFAULT_SCREENSHOT_DELAY_SECS: f32 = 2.0;
 const MAX_TASK_MS_PER_FRAME: u128 = 8;
+const MAX_DEV_TOOL_LOG_ENTRIES: usize = 1000;
 
 
 //Non-config constants:

@@ -1,4 +1,5 @@
 use crate::debug::debug_log_info;
+use crate::devtools;
 use crate::dom::PostData;
 use crate::html_parser::{HtmlParser, ParserState};
 use crate::network::url::Url;
@@ -65,6 +66,8 @@ pub struct History {
 
 pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform, ui_state: &mut UIState, cookie_store: &CookieStore,
                       resource_loader: &mut ResourceLoader, html_parser: &mut HtmlParser) {
+
+    devtools::clear();
 
     match &navigation_action.action_type {
         NavigationActionType::None => {

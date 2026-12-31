@@ -8,7 +8,7 @@ use crate::dom::{
 };
 use crate::html_parser::lexer::{Lexer, Token};
 use crate::network::url::Url;
-use crate::script::js_console;
+use crate::script;
 use crate::style::{
     AuthorSheet,
     css_lexer,
@@ -286,7 +286,7 @@ impl HtmlParser {
                     }
 
                     if script_type.as_ref().unwrap().as_str() != "text/javascript" {
-                        js_console::log_js_error(format!("Unsupported script type: {:}", script_type.unwrap()).as_str());
+                        script::log_js_error(format!("Unsupported script type: {:}", script_type.unwrap()).as_str());
                     } else {
 
                         let script_src = node.borrow().get_attribute_value("src");

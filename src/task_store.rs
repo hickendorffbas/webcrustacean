@@ -115,33 +115,35 @@ impl TaskStore {
         return style_sheet_was_loaded;
     }
 
-    pub fn make_follow_up_task_ready(&mut self, mut task: Task, resource: LoadedResource) {
-        match (&mut task.payload, resource) {
-            (TaskPayload::ParseJs { script_data, .. }, LoadedResource::Text { body, .. }) => {
-                *script_data = body;
-            },
-            (TaskPayload::ParseCss { css_data }, LoadedResource::Text { body, mime_type, .. }) => {
-                if mime_type.is_none() || mime_type.unwrap() == "text/css" {
-                    *css_data = body;
-                } else {
-                    //TODO: log a warning in the devtools
-                    *css_data = String::new();
+    pub fn make_follow_up_tasks_ready(&mut self, tasks: Vec<Task>, resource: LoadedResource) {
+        for mut task in tasks {
+            match (&mut task.payload, resource.clone()) {
+                (TaskPayload::ParseJs { script_data, .. }, LoadedResource::Text { body, .. }) => {
+                    *script_data = body;
+                },
+                (TaskPayload::ParseCss { css_data }, LoadedResource::Text { body, mime_type, .. }) => {
+                    if mime_type.is_none() || mime_type.unwrap() == "text/css" {
+                        *css_data = body;
+                    } else {
+                        //TODO: log a warning in the devtools
+                        *css_data = String::new();
+                    }
+                },
+                (TaskPayload::StartParseHtml { html, url: payload_url }, LoadedResource::Text { body, url, .. }) => {
+                    *html = body;
+                    *payload_url = url;
+                },
+                (TaskPayload::SetImageOnDomNode { image, .. }, LoadedResource::Image(image_result)) => {
+                    *image = Some(image_result);
+                },
+                _ => {
+                    panic!("Unsupported task payload for this resource");
                 }
-            },
-            (TaskPayload::StartParseHtml { html, url: payload_url }, LoadedResource::Text { body, url, .. }) => {
-                *html = body;
-                *payload_url = url;
-            },
-            (TaskPayload::SetImageOnDomNode { image, .. }, LoadedResource::Image(image_result)) => {
-                *image = Some(image_result);
-            },
-            _ => {
-                panic!("Unsupported task payload for this resource");
             }
-        }
 
-        task.ready = true;
-        self.tasks.push(task);
+            task.ready = true;
+            self.tasks.push(task);
+        }
     }
 
     pub fn add_script_task(&mut self, source_url: Url, script_data: String) -> usize {

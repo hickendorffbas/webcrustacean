@@ -82,7 +82,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
             let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new(), url: url.clone() });
             html_parser.reset(url.clone());
             html_parser.state = ParserState::WaitingForContent { task_id: future_task.id };
-            resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), future_task, Some(navigation_action.clone()));
+            resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), vec![future_task], Some(navigation_action.clone()));
 
         },
         NavigationActionType::Post(post_data) => {
@@ -99,7 +99,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
             html_parser.reset(post_data.url.clone());
             html_parser.state = ParserState::WaitingForContent { task_id: future_task.id };
             resource_loader.request_text_http_post_text(&post_data.url, post_data.body.clone(), cookie_store.get_for_domain(&post_data.url.host),
-                                                        future_task, Some(navigation_action.clone()));
+                                                        vec![future_task], Some(navigation_action.clone()));
         }
     };
 
@@ -162,13 +162,13 @@ pub fn progress_html_parser(parser: &mut HtmlParser, resource_loader: &mut Resou
             ParserState::ShouldDownloadScript(url) => {
                 let future_task = Task::new_task_not_yet_ready(TaskPayload::ParseJs { source_url: url.clone(), script_data: String::new() });
                 parser.state = ParserState::WaitingForScriptRun { task_id: future_task.id };
-                resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), future_task, None);
+                resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), vec![future_task], None);
                 return any_work_was_performed;
             },
             ParserState::ShouldDownloadStylesheet(url) => {
                 let future_task = Task::new_task_not_yet_ready(TaskPayload::ParseCss { css_data: String::new() });
                 parser.document.style_context.author_sheets.push(AuthorSheet { task_id: Some(future_task.id), rules: Vec::new() });
-                resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), future_task, None);
+                resource_loader.request_text_http_get_text(&url, cookie_store.get_for_domain(&url.host), vec![future_task], None);
             },
             ParserState::ShouldExecuteScript { script, source_url } => {
                 let task_id = task_store.add_script_task(source_url, script);

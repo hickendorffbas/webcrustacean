@@ -30,16 +30,20 @@ use crate::task_store::{Task, TaskStore};
 use crate::ui::{self, UIState};
 use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
 
+#[cfg(test)] mod tests;
+
 
 struct ActiveJob {
     receiver: Receiver<JobResult>,
-    follow_up_task: Task,
+    follow_up_tasks: Vec<Task>,
     navigation_action: Option<NavigationAction>,
     request: Request,
     redirect_count: u8,
+    resource_key: Option<ResourceKey>,
 }
 
 
+#[derive(Clone)]
 pub enum LoadedResource {
     Text { body: String, mime_type: Option<String>, url: Url },
     Image(Rc<RgbaImage>),
@@ -56,27 +60,39 @@ impl ResourceLoader {
         return ResourceLoader { scheduler, active_jobs: Vec::new() }
     }
 
-    pub fn request_text_http_get_text(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task, from_navigation_action: Option<NavigationAction>) {
-        self.submit(Request::get(url.clone()), false, cookies, task, from_navigation_action, 0);
+    pub fn request_text_http_get_text(&mut self, url: &Url, cookies: HashMap<String, String>, tasks: Vec<Task>, from_navigation_action: Option<NavigationAction>) {
+        self.submit(Request::get(url.clone()), false, cookies, tasks, from_navigation_action, 0);
     }
 
     pub fn request_text_http_post_text(&mut self, url: &Url, body: String, cookies: HashMap<String, String>,
-                                       task: Task, from_navigation_action: Option<NavigationAction>) {
-        self.submit(Request::post(url.clone(), body), false, cookies, task, from_navigation_action, 0);
+                                       tasks: Vec<Task>, from_navigation_action: Option<NavigationAction>) {
+        self.submit(Request::post(url.clone(), body), false, cookies, tasks, from_navigation_action, 0);
     }
 
-    pub fn request_text_http_get_image(&mut self, url: &Url, cookies: HashMap<String, String>, task: Task) {
-        self.submit(Request::get(url.clone()), true, cookies, task, None, 0);
+    pub fn request_text_http_get_image(&mut self, url: &Url, cookies: HashMap<String, String>, tasks: Vec<Task>) {
+        self.submit(Request::get(url.clone()), true, cookies, tasks, None, 0);
     }
 
-    fn submit(&mut self, request: Request, is_image: bool, cookies: HashMap<String, String>, follow_up_task: Task,
+    fn submit(&mut self, request: Request, is_image: bool, cookies: HashMap<String, String>, follow_up_tasks: Vec<Task>,
               navigation_action: Option<NavigationAction>, redirect_count: u8) {
+
+        let resource_key = request.shared_resource_key(is_image, &navigation_action);
+
+        if resource_key.is_some() {
+            if let Some(job) = self.active_jobs.iter_mut().find(|job| job.resource_key == resource_key) {
+                debug_log_info(format!("joined running request for {}", request.url.to_string()));
+                job.follow_up_tasks.extend(follow_up_tasks);
+                return;
+            }
+        }
+
         let receiver = match (is_image, &request.request_type) {
             (true, _) => self.scheduler.submit_http_get_image_job(&request.url, cookies),
             (false, RequestType::Get) => self.scheduler.submit_http_get_text_job(&request.url, cookies),
             (false, RequestType::Post) => self.scheduler.submit_http_post_text_job(&request.url, request.body.clone().unwrap_or_default(), cookies),
         };
-        self.active_jobs.push(ActiveJob { receiver, follow_up_task, navigation_action, request, redirect_count });
+
+        self.active_jobs.push(ActiveJob { receiver, follow_up_tasks, navigation_action, request, redirect_count, resource_key });
     }
 
     pub fn any_jobs_in_progress(&self) -> bool {
@@ -112,7 +128,7 @@ impl ResourceLoader {
                 match value {
                     ResourceRequestResult::Success { body, new_cookies, domain, mime_type } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
-                        task_store.make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Text { body, mime_type, url: active_job.request.url });
+                        task_store.make_follow_up_tasks_ready(active_job.follow_up_tasks, LoadedResource::Text { body, mime_type, url: active_job.request.url });
                     },
                     ResourceRequestResult::NotFound { url, method } => {
 
@@ -130,19 +146,19 @@ impl ResourceLoader {
 
                                 let cookies = cookie_store.get_for_domain(&url.host);
                                 let new_action = NavigationAction::new_get(url.clone());
-                                self.request_text_http_get_text(&url, cookies, active_job.follow_up_task, Some(new_action));
+                                self.request_text_http_get_text(&url, cookies, active_job.follow_up_tasks, Some(new_action));
                                 return true;
                             }
                         }
 
-                        finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &url, &method, task_store);
+                        finish_text_job_as_not_found(active_job.follow_up_tasks, active_job.navigation_action, &url, &method, task_store);
                     },
                     ResourceRequestResult::Redirect { status, location, new_cookies, domain } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
 
                         if active_job.redirect_count >= 20 {
                             debug_log_warn(format!("too many redirects for {}", active_job.request.url.to_string()));
-                            finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.request.url,
+                            finish_text_job_as_not_found(active_job.follow_up_tasks, active_job.navigation_action, &active_job.request.url,
                                                          &active_job.request.request_type, task_store);
                             return true;
                         }
@@ -165,11 +181,11 @@ impl ResourceLoader {
                                 }
 
                                 let cookies = cookie_store.get_for_domain(&request.url.host);
-                                self.submit(request, false, cookies, active_job.follow_up_task, navigation_action, active_job.redirect_count + 1);
+                                self.submit(request, false, cookies, active_job.follow_up_tasks, navigation_action, active_job.redirect_count + 1);
                             },
                             Err(RedirectError::NonHttpScheme) => {
                                 debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
-                                finish_text_job_as_not_found(active_job.follow_up_task, active_job.navigation_action, &active_job.request.url,
+                                finish_text_job_as_not_found(active_job.follow_up_tasks, active_job.navigation_action, &active_job.request.url,
                                                              &active_job.request.request_type, task_store);
                             },
                         }
@@ -196,7 +212,7 @@ impl ResourceLoader {
                                 Ok(request) => {
                                     debug_log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
                                     let cookies = cookie_store.get_for_domain(&request.url.host);
-                                    self.submit(request, true, cookies, active_job.follow_up_task, None, active_job.redirect_count + 1);
+                                    self.submit(request, true, cookies, active_job.follow_up_tasks, None, active_job.redirect_count + 1);
                                     return true;
                                 },
                                 Err(RedirectError::NonHttpScheme) => {
@@ -208,7 +224,7 @@ impl ResourceLoader {
                     },
                 };
 
-                task_store.make_follow_up_task_ready(active_job.follow_up_task, LoadedResource::Image(Rc::from(image_result)));
+                task_store.make_follow_up_tasks_ready(active_job.follow_up_tasks, LoadedResource::Image(Rc::from(image_result)));
             },
         }
 
@@ -217,7 +233,7 @@ impl ResourceLoader {
 }
 
 
-fn finish_text_job_as_not_found(follow_up_task: Task, navigation_action: Option<NavigationAction>, url: &Url, method: &RequestType, task_store: &mut TaskStore) {
+fn finish_text_job_as_not_found(follow_up_tasks: Vec<Task>, navigation_action: Option<NavigationAction>, url: &Url, method: &RequestType, task_store: &mut TaskStore) {
     let body = if let Some(navigation_action) = navigation_action {
         build_not_found_page(&navigation_action.url())
     } else {
@@ -233,7 +249,7 @@ fn finish_text_job_as_not_found(follow_up_task: Task, navigation_action: Option<
 
     //The html parser might be waiting on this task (for scripts), so we finish it with empty content to let parsing continue
     //TODO: eventually we should probably send some information back about the failure
-    task_store.make_follow_up_task_ready(follow_up_task, LoadedResource::Text { body, mime_type: None, url: url.clone() });
+    task_store.make_follow_up_tasks_ready(follow_up_tasks, LoadedResource::Text { body, mime_type: None, url: url.clone() });
 }
 
 
@@ -242,6 +258,13 @@ fn finish_text_job_as_not_found(follow_up_task: Task, navigation_action: Option<
 pub enum RequestType {
     Get,
     Post,
+}
+
+
+#[derive(PartialEq)]
+pub struct ResourceKey {
+    url: String,
+    is_image: bool,
 }
 
 
@@ -258,6 +281,19 @@ impl Request {
 
     pub fn post(url: Url, body: String) -> Request {
         return Request { url, request_type: RequestType::Post, body: Some(body) };
+    }
+
+    pub fn shared_resource_key(&self, is_image: bool, navigation_action: &Option<NavigationAction>) -> Option<ResourceKey> {
+        match self.request_type {
+            RequestType::Get => {
+                if navigation_action.is_some() {
+                    None
+                } else {
+                    Some(ResourceKey { url: self.url.to_string_without_fragment(), is_image })
+                }
+            },
+            RequestType::Post => None,
+        }
     }
 }
 

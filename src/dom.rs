@@ -213,7 +213,7 @@ impl ElementDomNode {
                     let image_url = Url::from_base_url(&image_src.unwrap(), Some(&document.base_url));
                     let future_task = Task::new_task_not_yet_ready(TaskPayload::SetImageOnDomNode { dom_node_id: self.internal_id, image: None });
                     self.image_load_task_id = Some(future_task.id);
-                    resource_loader.request_text_http_get_image(&image_url, cookie_store.get_for_domain(&image_url.host), future_task);
+                    resource_loader.request_text_http_get_image(&image_url, cookie_store.get_for_domain(&image_url.host), vec![future_task]);
                 }
             } else {
                 self.image = Some(Rc::from(resource_loader::fallback_image()));

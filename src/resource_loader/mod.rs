@@ -13,7 +13,7 @@ use image::{
     RgbaImage
 };
 
-use crate::debug::{debug_log_info, debug_log_warn};
+use crate::devtools;
 use crate::dom::PostData;
 use crate::job_scheduler::{JobResult, JobScheduler};
 use crate::navigation::{NavigationAction, NavigationActionType};
@@ -25,10 +25,11 @@ use crate::network::{
     next_request_after_redirect,
     RedirectError,
 };
+use crate::NR_RESOURCE_LOADING_THREADS;
 use crate::platform::Platform;
 use crate::task_store::{Task, TaskStore};
 use crate::ui::{self, UIState};
-use crate::{NR_RESOURCE_LOADING_THREADS, resource_loader};
+
 
 #[cfg(test)] mod tests;
 
@@ -47,6 +48,17 @@ struct ActiveJob {
 pub enum LoadedResource {
     Text { body: String, mime_type: Option<String>, url: Url },
     Image(Rc<RgbaImage>),
+}
+
+
+fn log_info(message: String) {
+    devtools::log(devtools::DevToolLogCategory::Network, devtools::DevToolLogLevel::Info, message);
+}
+fn log_warning(message: String) {
+    devtools::log(devtools::DevToolLogCategory::Network, devtools::DevToolLogLevel::Warning, message);
+}
+fn log_error(message: String) {
+    devtools::log(devtools::DevToolLogCategory::Network, devtools::DevToolLogLevel::Error, message);
 }
 
 
@@ -80,7 +92,7 @@ impl ResourceLoader {
 
         if resource_key.is_some() {
             if let Some(job) = self.active_jobs.iter_mut().find(|job| job.resource_key == resource_key) {
-                debug_log_info(format!("joined running request for {}", request.url.to_string()));
+                log_info(format!("joined running request for {}", request.url.to_string()));
                 job.follow_up_tasks.extend(follow_up_tasks);
                 return;
             }
@@ -157,7 +169,7 @@ impl ResourceLoader {
                         cookie_store.store_for_domain(&domain, new_cookies);
 
                         if active_job.redirect_count >= 20 {
-                            debug_log_warn(format!("too many redirects for {}", active_job.request.url.to_string()));
+                            log_error(format!("too many redirects for {}", active_job.request.url.to_string()));
                             finish_text_job_as_not_found(active_job.follow_up_tasks, active_job.navigation_action, &active_job.request.url,
                                                          &active_job.request.request_type, task_store);
                             return true;
@@ -165,7 +177,7 @@ impl ResourceLoader {
 
                         match next_request_after_redirect(status, &location, &active_job.request) {
                             Ok(request) => {
-                                debug_log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
+                                log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
 
                                 let mut navigation_action = active_job.navigation_action;
                                 if let Some(navigation_action) = &mut navigation_action {
@@ -184,7 +196,7 @@ impl ResourceLoader {
                                 self.submit(request, false, cookies, active_job.follow_up_tasks, navigation_action, active_job.redirect_count + 1);
                             },
                             Err(RedirectError::NonHttpScheme) => {
-                                debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
+                                log_warning(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
                                 finish_text_job_as_not_found(active_job.follow_up_tasks, active_job.navigation_action, &active_job.request.url,
                                                              &active_job.request.request_type, task_store);
                             },
@@ -198,26 +210,31 @@ impl ResourceLoader {
                         cookie_store.store_for_domain(&domain, new_cookies);
                         body
                     },
-                    ResourceRequestResult::NotFound { .. } => {
-                        resource_loader::fallback_image()
+                    ResourceRequestResult::NotFound { method, url } => {
+                        let method_name = match method {
+                            RequestType::Get => "GET",
+                            RequestType::Post => "POST",
+                        };
+                        log_error(format!("could not load {} {}", method_name, url.to_string()));
+                        fallback_image()
                     },
                     ResourceRequestResult::Redirect { status, location, new_cookies, domain } => {
                         cookie_store.store_for_domain(&domain, new_cookies);
 
                         if active_job.redirect_count >= 20 {
-                            debug_log_warn(format!("too many redirects for {}", active_job.request.url.to_string()));
-                            resource_loader::fallback_image()
+                            log_error(format!("too many redirects for {}", active_job.request.url.to_string()));
+                            fallback_image()
                         } else {
                             match next_request_after_redirect(status, &location, &active_job.request) {
                                 Ok(request) => {
-                                    debug_log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
+                                    log_info(format!("redirect {} {} -> {}", status, active_job.request.url.to_string(), request.url.to_string()));
                                     let cookies = cookie_store.get_for_domain(&request.url.host);
                                     self.submit(request, true, cookies, active_job.follow_up_tasks, None, active_job.redirect_count + 1);
                                     return true;
                                 },
                                 Err(RedirectError::NonHttpScheme) => {
-                                    debug_log_warn(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
-                                    resource_loader::fallback_image()
+                                    log_warning(format!("redirect to non-http location {} from {}", location, active_job.request.url.to_string()));
+                                    fallback_image()
                                 },
                             }
                         }
@@ -241,9 +258,7 @@ fn finish_text_job_as_not_found(follow_up_tasks: Vec<Task>, navigation_action: O
             RequestType::Get => "GET",
             RequestType::Post => "POST",
         };
-
-        //TODO: send this to some dev-tools console in its own (network) category
-        println!("[NETWORK] could not load {} {}", method_name, url.to_string());
+        log_error(format!("could not load {} {}", method_name, url.to_string()));
         String::new()
     };
 
@@ -500,16 +515,14 @@ pub fn load_image(url: &Url, cookies: &HashMap<String, String>) -> ResourceReque
     let extension = url.file_extension();
     if extension.is_some() && extension.unwrap() == "svg".to_owned() {
         //svg is currently not implemented
-        debug_log_warn(format!("Svg's are not supported currently: {}", url.to_string()));
+        log_warning(format!("Svg's are not supported currently: {}", url.to_string()));
         return ResourceRequestResult::Success {  body: fallback_image(), new_cookies: HashMap::new(), domain: url.host.clone(), mime_type: None };
     }
     if url.scheme == "data".to_owned() {
         //data scheme is currently not implemented
-        debug_log_warn(format!("the data: scheme is not supported currently: {}", url.to_string()));
+        log_warning(format!("the data: scheme is not supported currently: {}", url.to_string()));
         return ResourceRequestResult::Success {  body: fallback_image(), new_cookies: HashMap::new(), domain: url.host.clone(), mime_type: None };
     }
-
-    #[cfg(debug_assertions)] println!("loading {}", url.to_string()); //TODO: debug mode should have a more general way of logging all HTTP request/responses
 
     return http_get_image(url, cookies);
 }

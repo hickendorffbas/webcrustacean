@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::devtools;
 use crate::dom::{
     AttributeDomNode,
     Document,
@@ -8,7 +9,6 @@ use crate::dom::{
 };
 use crate::html_parser::lexer::{Lexer, Token};
 use crate::network::url::Url;
-use crate::script;
 use crate::style::{
     AuthorSheet,
     css_lexer,
@@ -286,7 +286,8 @@ impl HtmlParser {
                     }
 
                     if script_type.as_ref().unwrap().as_str() != "text/javascript" {
-                        script::log_js_error(format!("Unsupported script type: {:}", script_type.unwrap()).as_str());
+                        let message = format!("Unsupported script type: {:}", script_type.unwrap());
+                        devtools::log(devtools::DevToolLogCategory::Html, devtools::DevToolLogLevel::Warning, message);
                     } else {
 
                         let script_src = node.borrow().get_attribute_value("src");

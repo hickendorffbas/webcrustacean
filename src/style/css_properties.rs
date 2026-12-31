@@ -1,7 +1,11 @@
 use std::collections::HashMap;
 
 use crate::color::Color;
-use crate::debug::debug_log_warn;
+use crate::devtools::{
+    self,
+    DevToolLogCategory,
+    DevToolLogLevel
+};
 use crate::style::Declaration;
 use crate::style::css_parser::{CssParsedValue, ParsedDeclaration};
 
@@ -441,13 +445,12 @@ pub fn type_declaration(parsed_declaration: ParsedDeclaration) -> Vec<Declaratio
     let mut declarations = Vec::new();
 
     if values.is_empty() {
-        match &parsed_declaration.value {
-            //TODO: these warnings should show up in the devtools window log when we have it
-
-            CssParsedValue::String(value_name) => { debug_log_warn(format!("Ignored unknown property value: {}", value_name)); },
-            CssParsedValue::Hash(hash_value) => { debug_log_warn(format!("Ignored unknown property value: #{}", hash_value)); },
-            _ => { debug_log_warn(format!("Ignored unknown property value")); },
-        }
+        let message = match &parsed_declaration.value {
+            CssParsedValue::String(value_name) => { format!("Ignored unknown property value: {}", value_name) },
+            CssParsedValue::Hash(hash_value) => { format!("Ignored unknown property value: #{}", hash_value) },
+            _ => { format!("Ignored unknown property value") },
+        };
+        devtools::log(DevToolLogCategory::Css, DevToolLogLevel::Warning, message);
     }
 
     for value in values {

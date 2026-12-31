@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::debug::debug_log_warn;
 use crate::script;
 
 use super::js_interpreter::JsInterpreter;
@@ -1434,7 +1433,7 @@ pub struct JsAstRegexLiteral {
 }
 impl JsAstRegexLiteral {
     fn execute(&self) -> JsValue {
-        debug_log_warn("Literal Regexes are not yet supported in javascript");
+        script::log_js_warning("Literal Regexes are not yet supported in javascript");
         return JsValue::Undefined;
     }
 }
@@ -1449,7 +1448,7 @@ impl JsAstObjectCreation {
 
         //TODO: we need to call the constructor function, but also do some extra work like instantiating an object etc.
 
-        debug_log_warn("Object creation is not yet supported in javascript");
+        script::log_js_warning("Object creation is not yet supported in javascript");
         return JsValue::Undefined;
     }
 }
@@ -1598,7 +1597,7 @@ impl JsAstThrow {
     fn execute(&self, js_interpreter: &mut JsInterpreter) -> bool {
         let _ = self.expression.execute(js_interpreter);
 
-        debug_log_warn("Exceptions in javascript are not yet supported");
+        script::log_js_warning("Exceptions in javascript are not yet supported");
         return false
     }
 }

@@ -13,6 +13,11 @@ pub fn log_js_error(error: &str) {
 }
 
 
+pub fn log_js_warning(warning: &str) {
+    devtools::log(devtools::DevToolLogCategory::Javascript, devtools::DevToolLogLevel::Warning, warning.to_owned());
+}
+
+
 pub fn print_js_output(text: &str) {
     devtools::log(devtools::DevToolLogCategory::Javascript, devtools::DevToolLogLevel::Info, text.to_owned());
 }

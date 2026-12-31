@@ -7,7 +7,11 @@ use std::rc::Rc;
 use image::RgbaImage;
 
 use crate::color::Color;
-use crate::debug::debug_log_warn;
+use crate::devtools::{
+    self,
+    DevToolLogCategory,
+    DevToolLogLevel
+};
 use crate::dom::{
     Document,
     ElementDomNode,
@@ -1202,7 +1206,7 @@ fn build_layout_tree(main_node: &Rc<RefCell<ElementDomNode>>, document: &Documen
                 } else if input_type.is_some() && input_type.as_ref().unwrap() == "hidden" {
                     //This needs no special handling or rendering for now, hidden fields will be found when submitting the form
                 } else {
-                    debug_log_warn(format!("Unknown type of input element: {}", input_type.unwrap()));
+                    devtools::log(DevToolLogCategory::Html, DevToolLogLevel::Info, format!("Unknown type of input element: {}", input_type.unwrap()));
                 }
             }
 

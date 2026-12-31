@@ -4,7 +4,8 @@ use std::time::Instant;
 
 use image::RgbaImage;
 
-use crate::MAX_TASK_MS_PER_FRAME;
+use crate::{MAX_TASK_MS_PER_FRAME, devtools};
+use crate::devtools::{DevToolLogCategory, DevToolLogLevel};
 use crate::html_parser::HtmlParser;
 use crate::network::url::Url;
 use crate::resource_loader::LoadedResource;
@@ -122,10 +123,10 @@ impl TaskStore {
                     *script_data = body;
                 },
                 (TaskPayload::ParseCss { css_data }, LoadedResource::Text { body, mime_type, .. }) => {
-                    if mime_type.is_none() || mime_type.unwrap() == "text/css" {
+                    if mime_type.is_none() || mime_type.as_ref().unwrap() == "text/css" {
                         *css_data = body;
                     } else {
-                        //TODO: log a warning in the devtools
+                        devtools::log(DevToolLogCategory::Css, DevToolLogLevel::Warning, format!("Unsupported mime type on css: {}", mime_type.unwrap()));
                         *css_data = String::new();
                     }
                 },

@@ -1,7 +1,11 @@
 use std::iter::Peekable;
 use std::slice::Iter;
 
-use crate::debug::debug_log_warn;
+use crate::devtools::{
+    self,
+    DevToolLogCategory,
+    DevToolLogLevel
+};
 use crate::style::css_lexer::{CssToken, CssTokenWithLocation};
 use crate::style::{
     AtRule,
@@ -152,8 +156,11 @@ fn expand_shorthand(declaration: ParsedDeclaration) -> Vec<ParsedDeclaration> {
                         ParsedDeclaration { property: CssProperty::FlexShrink, value: CssParsedValue::String("1".to_string()), important: declaration.important },
                         ParsedDeclaration { property: CssProperty::FlexBasis, value: CssParsedValue::String("0%".to_string()), important: declaration.important },
                     ]
-                }
-                _ => { return Vec::new(); }, //TODO: we need to log a warning when we have a good dev-console
+                },
+                _ => {
+                    devtools::log(DevToolLogCategory::Css, DevToolLogLevel::Warning, "Invalid flex value".to_owned());
+                    return Vec::new();
+                },
             }
         },
         _ => {
@@ -188,8 +195,7 @@ fn parse_statement(style_rules: &mut Vec<ParsedStyleRule>, token_iterator: &mut 
                 let rule = match at_rule_from_keyword(keyword.clone(), rule.clone()) {
                     Some(rule) => rule,
                     None => {
-                        //TODO: this should log though some utility, so they end up in some dev console, and can be filtered and tagged as css-parsing errors etc
-                        println!("Unknown css at-rule type: {}", keyword);
+                        devtools::log(DevToolLogCategory::Css, DevToolLogLevel::Warning, format!("Unknown css at-rule type: {}", keyword));
                         skip_block(token_iterator);
                         break;
                     },
@@ -511,7 +517,7 @@ fn parse_declaration(token_iterator: &mut Peekable<Iter<CssTokenWithLocation>>) 
 
                     parsed_property = CssProperty::from_string(&ident);
                     if parsed_property.is_none() {
-                        debug_log_warn(format!("Unknown css property: {}", ident));
+                        devtools::log(DevToolLogCategory::Css, DevToolLogLevel::Warning, format!("Unknown css property: {}", ident));
                         skip_to_end_of_declaration(token_iterator);
                         return None;
                     }

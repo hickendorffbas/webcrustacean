@@ -156,7 +156,7 @@ pub fn next_request_after_redirect(status: u16, location_header: &String, reques
 
 
 fn http_get(url: &Url, cookies: &HashMap<String, String>) -> Result<Response, Error> {
-    let get_operation = add_cookies(HTTP_CLIENT.get(url.to_string()), cookies);
+    let get_operation = add_cookies(HTTP_CLIENT.get(url.to_string_without_fragment()), cookies);
     return get_operation.send();
 }
 
@@ -164,7 +164,7 @@ fn http_get(url: &Url, cookies: &HashMap<String, String>) -> Result<Response, Er
 fn http_post(url: &Url, body: String, cookies: &HashMap<String, String>) -> Result<Response, Error> {
     let body_len = body.len();
 
-    let response = add_cookies(HTTP_CLIENT.post(url.to_string()).body(body), cookies)
+    let response = add_cookies(HTTP_CLIENT.post(url.to_string_without_fragment()).body(body), cookies)
         .header("Content-Length", body_len.to_string())
         .header("Content-Type", "application/x-www-form-urlencoded")  //TODO: this is not correct for file uploads
         .send();

@@ -275,12 +275,12 @@ impl Url {
                 },
 
                 UrlParsingState::NoSchemeState => {
-                    if next_char == Some('#') && base_url.is_some() && !base_url.unwrap().path.is_empty() {
+                    if next_char == Some('#') && base_url.is_some() && !Url::scheme_is_special(&base_url.unwrap().scheme) {
                         let base_url = base_url.unwrap();
                         scheme = base_url.scheme.clone();
                         path = base_url.path.clone();
                         query = base_url.query.clone();
-                        fragment = base_url.fragment.clone();
+                        fragment = String::new();
                         state = UrlParsingState::FragmentState;
                     } else if base_url.is_some() && base_url.unwrap().scheme != "file" {
                         pointer = max(pointer - 1, -1);
@@ -413,6 +413,15 @@ impl Url {
     }
 
     pub fn to_string(&self) -> String {
+        let mut url_str = self.to_string_without_fragment();
+        if !self.fragment.is_empty() {
+            url_str.push('#');
+            url_str.push_str(&self.fragment);
+        }
+        return url_str;
+    }
+
+    pub fn to_string_without_fragment(&self) -> String {
         let mut full_string = String::new();
 
         full_string.push_str(&self.scheme);

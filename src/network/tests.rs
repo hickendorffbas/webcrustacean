@@ -21,6 +21,9 @@ fn test_to_string_is_symmetrical() {
 
     let url_str = "http://localhost:8000/page.html";
     assert_eq!(Url::from(&String::from(url_str)).to_string(), url_str);
+
+    let url_str = "http://www.google.com/page?a=1#section";
+    assert_eq!(Url::from(&String::from(url_str)).to_string(), url_str);
 }
 
 
@@ -113,6 +116,16 @@ fn test_redirect_keeps_request_fragment_when_location_has_none() {
 
     let url = redirect(302, "/new#other", "https://site.com/old#section", RequestType::Get, None).unwrap().url;
     assert_eq!(url.fragment, "other");
+}
+
+
+#[test]
+fn test_fragment_only_url_keeps_rest_of_base_url() {
+    let base_url = Url::from(&String::from("https://site.com:8000/page?a=1"));
+    assert_eq!(Url::from_base_url(&String::from("#section"), Some(&base_url)).to_string(), "https://site.com:8000/page?a=1#section");
+
+    let base_url = Url::from(&String::from("https://site.com/page#section"));
+    assert_eq!(Url::from_base_url(&String::from("#other"), Some(&base_url)).to_string(), "https://site.com/page#other");
 }
 
 

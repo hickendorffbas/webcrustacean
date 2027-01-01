@@ -281,6 +281,12 @@ fn main() -> Result<(), String> {
                     needs_redraw = true;
                     if keycode.is_some() {
                         let key_code = platform.convert_key_code(&keycode.unwrap());
+
+                        if key_code == Some(platform::KeyCode::F12) {
+                            ui_state.toggle_devtools();
+                            continue;
+                        }
+
                         ui::handle_keyboard_input(&mut platform, None, key_code, &mut ui_state);
 
                         if keymod.contains(SdlKeyMod::LCTRLMOD) {
@@ -397,7 +403,7 @@ fn main() -> Result<(), String> {
         ui_state.current_scroll_y = ui_state.main_scrollbar_vert.update_content_size(full_layout_tree.borrow().page_height(), ui_state.current_scroll_y);
         ui_state.current_scroll_x = ui_state.main_scrollbar_hori.update_content_size(full_layout_tree.borrow().page_width(), ui_state.current_scroll_x);
 
-        ui::update_animation_state(&mut ui_state);
+        ui_state.update_animation_state();
         let cursor_visible = ui_components::is_text_cursor_visible(&ui_state);
         if cursor_visible != cursor_was_visible {
             needs_redraw = true;

@@ -25,6 +25,7 @@ pub const CONTENT_TOP_LEFT_X: f32 = 0.0;
 pub const CONTENT_TOP_LEFT_Y: f32 = HEADER_HEIGHT;
 
 pub const HEADER_HEIGHT: f32 = 50.0;
+pub const MIN_CONTENT_HEIGHT: f32 = 100.0;
 
 pub const UI_BASIC_COLOR: Color = Color::new(212, 208, 200);
 pub const UI_BASIC_DARKER_COLOR: Color = Color::new(116, 107, 90);
@@ -46,12 +47,19 @@ impl Rect {
 }
 
 
+pub struct DevToolsPanel {
+    open: bool,
+    height: f32
+}
+
+
 pub enum UiRegionType {
     Header,
     Content,
     ScrollbarVert,
     ScrollbarHori,
     ScrollbarCorner,
+    Devtools,
 }
 
 
@@ -61,16 +69,18 @@ pub struct UiRegions {
     pub scrollbar_vert: Rect,
     pub scrollbar_hori: Rect,
     pub scrollbar_corner: Rect,
+    pub devtools: Rect,
 }
 impl UiRegions {
-    fn new(screen_width: f32, screen_height: f32) -> UiRegions {
+    fn new(screen_width: f32, screen_height: f32, devtools_height: f32) -> UiRegions {
         let header = Rect { x: 0.0, y: 0.0, width: screen_width, height: HEADER_HEIGHT };
-        let scrollbar_hori = Rect { x: 0.0, y: screen_height - SCROLLBARS_WIDTH, width: screen_width - SCROLLBARS_WIDTH, height: SCROLLBARS_WIDTH };
+        let devtools = Rect { x: 0.0, y: screen_height - devtools_height, width: screen_width, height: devtools_height };
+        let scrollbar_hori = Rect { x: 0.0, y: devtools.y - SCROLLBARS_WIDTH, width: screen_width - SCROLLBARS_WIDTH, height: SCROLLBARS_WIDTH };
         let scrollbar_vert = Rect { x: screen_width - SCROLLBARS_WIDTH, y: HEADER_HEIGHT, width: SCROLLBARS_WIDTH, height: scrollbar_hori.y - HEADER_HEIGHT };
         let scrollbar_corner = Rect { x: scrollbar_vert.x, y: scrollbar_hori.y, width: SCROLLBARS_WIDTH, height: SCROLLBARS_WIDTH };
         let content = Rect { x: 0.0, y: HEADER_HEIGHT, width: scrollbar_vert.x, height: scrollbar_hori.y - HEADER_HEIGHT };
 
-        return UiRegions { header, content, scrollbar_vert, scrollbar_hori, scrollbar_corner }
+        return UiRegions { header, content, scrollbar_vert, scrollbar_hori, scrollbar_corner, devtools }
     }
 
     pub fn region_at(&self, x: f32, y: f32) -> Option<UiRegionType> {
@@ -79,6 +89,7 @@ impl UiRegions {
         if self.scrollbar_vert.contains(x, y)   { return Some(UiRegionType::ScrollbarVert); }
         if self.scrollbar_hori.contains(x, y)   { return Some(UiRegionType::ScrollbarHori); }
         if self.scrollbar_corner.contains(x, y) { return Some(UiRegionType::ScrollbarCorner); }
+        if self.devtools.contains(x, y)         { return Some(UiRegionType::Devtools); }
         return None;
     }
 }
@@ -113,11 +124,13 @@ pub struct UIState {
     pub main_scrollbar_hori: Scrollbar,
     pub window_dimensions: WindowDimensions,
     pub regions: UiRegions,
+    pub devtools_panel: DevToolsPanel,
 }
 impl UIState {
     pub fn new(screen_width: f32, screen_height: f32) -> UIState {
 
-        let regions = UiRegions::new(screen_width, screen_height);
+        let devtools_panel = DevToolsPanel { open: false, height: 250.0 };
+        let regions = UiRegions::new(screen_width, screen_height, 0.0);
 
         let main_vertical_scrollbar = Scrollbar {
             vertical: true,
@@ -160,6 +173,7 @@ impl UIState {
             main_scrollbar_hori: main_horizontal_scrollbar,
             window_dimensions: WindowDimensions { screen_height, screen_width },
             regions,
+            devtools_panel,
         };
 
         ui_state.update_window_dimensions(screen_width, screen_height);
@@ -170,13 +184,53 @@ impl UIState {
     pub fn update_window_dimensions(&mut self, screen_width: f32, screen_height: f32) {
         self.window_dimensions.screen_width = screen_width;
         self.window_dimensions.screen_height = screen_height;
-        self.regions = UiRegions::new(screen_width, screen_height);
+
+        let max_devtools_height = f32::max(0.0, screen_height - HEADER_HEIGHT - SCROLLBARS_WIDTH - MIN_CONTENT_HEIGHT);
+        let devtools_height = if self.devtools_panel.open { f32::min(self.devtools_panel.height, max_devtools_height) } else { 0.0 };
+        self.regions = UiRegions::new(screen_width, screen_height, devtools_height);
 
         self.main_scrollbar_vert.set_bounds(&self.regions.scrollbar_vert, self.current_scroll_y);
         self.main_scrollbar_hori.set_bounds(&self.regions.scrollbar_hori, self.current_scroll_x);
 
         self.addressbar.width = screen_width - 200.0;
     }
+
+    pub fn toggle_devtools(&mut self) {
+        self.devtools_panel.open = !self.devtools_panel.open;
+        self.update_window_dimensions(self.window_dimensions.screen_width, self.window_dimensions.screen_height);
+    }
+
+    pub fn update_animation_state(&mut self) {
+        let current_millis = SystemTime::now().duration_since(UNIX_EPOCH)
+                                    .expect("Time went backwards, please check if you entered a wormhole").as_millis();
+        self.animation_tick = (current_millis % 10_000) as u32;
+    }
+
+    pub fn update_history_buttons(&mut self) {
+        self.forward_button.enabled = self.history.list.len() > self.history.position + 1;
+        self.back_button.enabled = self.history.position > 0;
+    }
+
+    pub fn register_in_history(&mut self, url: &Url) {
+        if self.history.list.len() > (self.history.position + 1) {
+            let last_idx_to_keep = self.history.position;
+            for idx in ((last_idx_to_keep + 1)..self.history.list.len()).rev() {
+                self.history.list.remove(idx);
+            }
+        }
+        self.history.list.push(url.clone());
+        self.history.position = self.history.list.len() - 1;
+        if self.history.position > 0 {
+            self.back_button.enabled = true;
+        }
+    }
+
+    pub fn replace_current_history_entry(&mut self, url: &Url) {
+        if let Some(entry) = self.history.list.get_mut(self.history.position) {
+            *entry = url.clone();
+        }
+    }
+
 }
 
 pub fn render_ui(platform: &mut Platform, ui_state: &mut UIState) {
@@ -188,34 +242,6 @@ pub fn render_ui(platform: &mut Platform, ui_state: &mut UIState) {
     //render the box on the right bottom that is between the 2 scrollbars
     platform.fill_rect(ui_state.regions.scrollbar_corner.x, ui_state.regions.scrollbar_corner.y,
                        ui_state.regions.scrollbar_corner.width, ui_state.regions.scrollbar_corner.height, UI_BASIC_COLOR, 255);
-}
-
-
-pub fn register_in_history(ui_state: &mut UIState, url: &Url) {
-    if ui_state.history.list.len() > (ui_state.history.position + 1) {
-        let last_idx_to_keep = ui_state.history.position;
-        for idx in ((last_idx_to_keep + 1)..ui_state.history.list.len()).rev() {
-            ui_state.history.list.remove(idx);
-        }
-    }
-    ui_state.history.list.push(url.clone());
-    ui_state.history.position = ui_state.history.list.len() - 1;
-    if ui_state.history.position > 0 {
-        ui_state.back_button.enabled = true;
-    }
-}
-
-
-pub fn replace_current_history_entry(ui_state: &mut UIState, url: &Url) {
-    if let Some(entry) = ui_state.history.list.get_mut(ui_state.history.position) {
-        *entry = url.clone();
-    }
-}
-
-
-pub fn update_history_buttons(ui_state: &mut UIState) {
-    ui_state.forward_button.enabled = ui_state.history.list.len() > ui_state.history.position + 1;
-    ui_state.back_button.enabled = ui_state.history.position > 0;
 }
 
 
@@ -260,7 +286,7 @@ pub fn handle_left_click(ui_state: &mut UIState, x: f32, y: f32, full_layout: &F
             let page_relative_mouse_y = y + ui_state.current_scroll_y;
             return full_layout.root_node.borrow().click(x, page_relative_mouse_y, document);
         },
-        Some(UiRegionType::ScrollbarVert) | Some(UiRegionType::ScrollbarHori) | Some(UiRegionType::ScrollbarCorner) | None => {
+        Some(UiRegionType::ScrollbarVert) | Some(UiRegionType::ScrollbarHori) | Some(UiRegionType::ScrollbarCorner) | Some(UiRegionType::Devtools) | None => {
             return NavigationAction::new_none();
         },
     }
@@ -324,7 +350,7 @@ pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>,
             }
 
         },
-        Some(UiRegionType::ScrollbarCorner) | None => {
+        Some(UiRegionType::ScrollbarCorner) | Some(UiRegionType::Devtools) | None => {
             ui_state.focus_target = FocusTarget::None;
         },
     }
@@ -336,13 +362,6 @@ pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>,
     }
 
     clear_other_focus(ui_state, document);
-}
-
-
-pub fn update_animation_state(ui_state: &mut UIState) {
-    let current_millis = SystemTime::now().duration_since(UNIX_EPOCH)
-                                   .expect("Time went backwards, please check if you entered a wormhole").as_millis();
-    ui_state.animation_tick = (current_millis % 10_000) as u32;
 }
 
 

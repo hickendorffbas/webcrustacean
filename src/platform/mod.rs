@@ -28,11 +28,13 @@ impl Position {
 }
 
 
+#[derive(PartialEq)]
 pub enum KeyCode {
     BACKSPACE,
     LEFT,
     RETURN,
-    RIGHT
+    RIGHT,
+    F12,
 }
 
 
@@ -166,6 +168,7 @@ impl Platform {
             "Left" => Some(KeyCode::LEFT),
             "Return" => Some(KeyCode::RETURN),
             "Right" => Some(KeyCode::RIGHT),
+            "F12" => Some(KeyCode::F12),
             _ => None,
         }
     }

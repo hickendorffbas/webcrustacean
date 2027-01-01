@@ -300,6 +300,7 @@ impl TextField {
                         self.cursor_text_position += 1;
                     }
                 },
+                _ => {},
             }
         }
     }

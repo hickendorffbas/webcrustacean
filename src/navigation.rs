@@ -11,7 +11,7 @@ use crate::task_store::{
     TaskPayload,
     TaskStore
 };
-use crate::ui::{self, UIState};
+use crate::ui::UIState;
 
 
 #[derive(Clone)]
@@ -79,7 +79,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
             ui_state.addressbar.set_text(platform, url.to_string());
 
             if !ui_state.history.currently_navigating_from_history {
-                ui::register_in_history(ui_state, &url);
+                ui_state.register_in_history(&url);
             }
 
             let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new(), url: url.clone() });
@@ -95,7 +95,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
 
             if !ui_state.history.currently_navigating_from_history {
                 //TODO: we should actually record the postdata in the history. Or actually the whole page, and not request again? How do other browsers do this?
-                ui::register_in_history(ui_state, &post_data.url);
+                ui_state.register_in_history(&post_data.url);
             }
 
             let future_task = Task::new_task_not_yet_ready(TaskPayload::StartParseHtml { html: String::new(), url: post_data.url.clone() });
@@ -110,7 +110,7 @@ pub fn start_navigate(navigation_action: &NavigationAction, platform: &Platform,
     ui_state.current_scroll_y = 0.0;
     ui_state.currently_loading_page = true;
     ui_state.history.currently_navigating_from_history = false;
-    ui::update_history_buttons(ui_state);
+    ui_state.update_history_buttons();
 }
 
 

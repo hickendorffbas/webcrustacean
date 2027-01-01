@@ -28,7 +28,7 @@ use crate::network::{
 use crate::NR_RESOURCE_LOADING_THREADS;
 use crate::platform::Platform;
 use crate::task_store::{Task, TaskStore};
-use crate::ui::{self, UIState};
+use crate::ui::UIState;
 
 
 #[cfg(test)] mod tests;
@@ -154,7 +154,7 @@ impl ResourceLoader {
 
                                 url.scheme = String::from("http");
                                 ui_state.addressbar.set_text(platform, url.to_string());
-                                ui::replace_current_history_entry(ui_state, &url);
+                                ui_state.replace_current_history_entry(&url);
 
                                 let cookies = cookie_store.get_for_domain(&url.host);
                                 let new_action = NavigationAction::new_get(url.clone());
@@ -189,7 +189,7 @@ impl ResourceLoader {
                                     };
 
                                     ui_state.addressbar.set_text(platform, request.url.to_string());
-                                    ui::replace_current_history_entry(ui_state, &request.url);
+                                    ui_state.replace_current_history_entry(&request.url);
                                 }
 
                                 let cookies = cookie_store.get_for_domain(&request.url.host);

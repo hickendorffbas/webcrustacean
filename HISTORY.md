@@ -2,6 +2,7 @@
 ===================
 - Support basic instanceof in javascript, and more operators
 - Only render frames where something changed
+- Basic devtools log available with F12
 
 
 0.9.0

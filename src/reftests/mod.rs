@@ -19,11 +19,7 @@ use crate::platform::{Platform, self};
 use crate::renderer;
 use crate::resource_loader::{CookieStore, ResourceLoader};
 use crate::style::compute_styles;
-use crate::ui::{
-    UIState,
-    CONTENT_TOP_LEFT_X,
-    CONTENT_TOP_LEFT_Y,
-};
+use crate::ui::UIState;
 
 
 const DEFAULT_SCREEN_WIDTH: f32 = 600.0;
@@ -88,8 +84,7 @@ fn render_doc(filename: &str, platform: &mut Platform, save_output: bool) -> Vec
     ui_state.current_scroll_y = 0.0;
     ui_state.currently_loading_page = false;
 
-    layout::compute_layout(&full_layout.root_node, CONTENT_TOP_LEFT_X, CONTENT_TOP_LEFT_Y, &platform.font_context,
-                           false, true, ui_state.regions.content.width);
+    layout::compute_layout(&full_layout.root_node, &platform.font_context, false, true, ui_state.regions.content.width);
 
     renderer::render(platform, &full_layout, &mut ui_state);
 

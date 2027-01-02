@@ -8,8 +8,6 @@ use crate::layout::{
 };
 use crate::platform::Platform;
 use crate::ui::{
-    CONTENT_TOP_LEFT_X,
-    CONTENT_TOP_LEFT_Y,
     UIState,
     render_ui
 };
@@ -34,11 +32,11 @@ fn render_layout_node(platform: &mut Platform, ui_state: &mut UIState, layout_no
     let scroll_x = ui_state.current_scroll_x;
     let scroll_y = ui_state.current_scroll_y;
 
-    let view_x = scroll_x + CONTENT_TOP_LEFT_X;
-    let view_y = scroll_y + CONTENT_TOP_LEFT_Y;
-    if !layout_node.visible_on_location(view_x, view_y, ui_state.regions.content.width + CULLING_MARGIN, ui_state.regions.content.height + CULLING_MARGIN) {
+    if !layout_node.visible_on_location(scroll_x, scroll_y, ui_state.regions.content.width + CULLING_MARGIN, ui_state.regions.content.height + CULLING_MARGIN) {
         return;
     }
+
+    let (offset_x, offset_y) = ui_state.page_to_window_coordinates(0.0, 0.0);
 
     match &layout_node.content {
         LayoutNodeContent::TextLayoutNode(text_layout_node) => {
@@ -46,25 +44,25 @@ fn render_layout_node(platform: &mut Platform, ui_state: &mut UIState, layout_no
 
                 if text_layout_node.background_color != Color::WHITE {
                     let location = &css_text_box.css_box;
-                    platform.fill_rect(location.x - scroll_x, location.y - scroll_y, location.width, location.height, text_layout_node.background_color, 255);
+                    platform.fill_rect(location.x + offset_x, location.y + offset_y, location.width, location.height, text_layout_node.background_color, 255);
                 }
 
                 if css_text_box.selection_rect.is_some() {
                     let selection_rect = css_text_box.selection_rect.as_ref().unwrap();
-                    platform.fill_rect(selection_rect.x - scroll_x, selection_rect.y - scroll_y, selection_rect.width, selection_rect.height, Color::DEFAULT_SELECTION_COLOR, 255);
+                    platform.fill_rect(selection_rect.x + offset_x, selection_rect.y + offset_y, selection_rect.width, selection_rect.height, Color::DEFAULT_SELECTION_COLOR, 255);
                 }
 
-                let render_x = css_text_box.css_box.x - scroll_x;
-                let render_y = css_text_box.css_box.y - scroll_y;
+                let render_x = css_text_box.css_box.x + offset_x;
+                let render_y = css_text_box.css_box.y + offset_y;
                 platform.render_text(&css_text_box.text, render_x, render_y, &text_layout_node.font, text_layout_node.font_color);
             }
         },
         LayoutNodeContent::ImageLayoutNode(image_layout_node) => {
             platform.enable_blending();
-            platform.render_image(&image_layout_node.image, image_layout_node.css_box.x - scroll_x, image_layout_node.css_box.y - scroll_y,
+            platform.render_image(&image_layout_node.image, image_layout_node.css_box.x + offset_x, image_layout_node.css_box.y + offset_y,
                                   image_layout_node.css_box.width, image_layout_node.css_box.height);
             if image_layout_node.selected {
-                platform.fill_rect(image_layout_node.css_box.x - scroll_x, image_layout_node.css_box.y - scroll_y, image_layout_node.css_box.width,
+                platform.fill_rect(image_layout_node.css_box.x + offset_x, image_layout_node.css_box.y + offset_y, image_layout_node.css_box.width,
                                    image_layout_node.css_box.height, Color::DEFAULT_SELECTION_COLOR, 100);
             }
             platform.disable_blending();
@@ -73,7 +71,7 @@ fn render_layout_node(platform: &mut Platform, ui_state: &mut UIState, layout_no
             let dom_node = layout_node.from_dom_node.as_ref().unwrap().borrow();
             let component = dom_node.page_component.as_ref().unwrap().borrow();
             match component.deref() {
-                PageComponent::Button(button) => { button.render(platform, scroll_x, scroll_y); }
+                PageComponent::Button(button) => { button.render(platform, offset_x, offset_y); }
                 PageComponent::TextField(_) => { panic!("Invalid state"); }
             }
         },
@@ -82,14 +80,14 @@ fn render_layout_node(platform: &mut Platform, ui_state: &mut UIState, layout_no
             let component = dom_node.page_component.as_ref().unwrap().borrow();
             match component.deref() {
                 PageComponent::Button(_) => { panic!("Invalid state"); }
-                PageComponent::TextField(text_field) => { text_field.render(ui_state, platform, scroll_x, scroll_y); }
+                PageComponent::TextField(text_field) => { text_field.render(ui_state, platform, offset_x, offset_y); }
             }
         },
         LayoutNodeContent::AreaLayoutNode(area_node) => {
             if area_node.background_color != Color::WHITE { //TODO: don't think this check is correct (also for text nodes,
                                                            //      because you can have this inside another colored node)
                 let css_box = &area_node.css_box;
-                platform.fill_rect(css_box.x - scroll_x, css_box.y - scroll_y, css_box.width, css_box.height, area_node.background_color, 255);
+                platform.fill_rect(css_box.x + offset_x, css_box.y + offset_y, css_box.width, css_box.height, area_node.background_color, 255);
             }
         },
         LayoutNodeContent::TableLayoutNode(_) => {

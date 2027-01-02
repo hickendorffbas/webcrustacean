@@ -61,12 +61,7 @@ use crate::selection::{
 };
 use crate::style::compute_styles;
 use crate::task_store::TaskStore;
-use crate::ui::{
-    CONTENT_TOP_LEFT_X,
-    CONTENT_TOP_LEFT_Y,
-    FocusTarget,
-    UIState,
-};
+use crate::ui::{FocusTarget, UIState};
 use crate::ui_components::PageComponent;
 
 
@@ -165,8 +160,7 @@ fn main() -> Result<(), String> {
             document.update_all_dom_nodes(&mut cookie_store, &mut resource_loader);
 
             full_layout_tree.replace(layout::build_full_layout(&document, &platform.font_context));
-            compute_layout(&full_layout_tree.borrow().root_node, CONTENT_TOP_LEFT_X, CONTENT_TOP_LEFT_Y,
-                           &platform.font_context, false, true, ui_state.regions.content.width);
+            compute_layout(&full_layout_tree.borrow().root_node, &platform.font_context, false, true, ui_state.regions.content.width);
 
             html_parser.document.document_node.borrow_mut().mark_all_as_clean();
         }
@@ -194,20 +188,22 @@ fn main() -> Result<(), String> {
 
                     if mouse_state.left_down {
                         needs_redraw = true;
-                        let selection = Selection { point1_x: mouse_state.click_start_x as f32 + ui_state.current_scroll_x as f32,
-                                                    point1_y: mouse_state.click_start_y as f32 + ui_state.current_scroll_y as f32,
-                                                    point2_x: mouse_x as f32 + ui_state.current_scroll_x as f32,
-                                                    point2_y: mouse_y as f32 + ui_state.current_scroll_y as f32
-                                        };
+
+                        let window_selection = Selection { point1_x: mouse_state.click_start_x as f32, point1_y: mouse_state.click_start_y as f32,
+                                                           point2_x: mouse_x as f32, point2_y: mouse_y as f32 };
+
+                        let (page_start_x, page_start_y) = ui_state.window_to_page_coordinates(mouse_state.click_start_x as f32, mouse_state.click_start_y as f32);
+                        let (page_end_x, page_end_y) = ui_state.window_to_page_coordinates(mouse_x as f32, mouse_y as f32);
+                        let page_selection = Selection { point1_x: page_start_x, point1_y: page_start_y, point2_x: page_end_x, point2_y: page_end_y };
 
                         match ui_state.focus_target {
                             FocusTarget::None => {},
                             FocusTarget::MainContent => {
                                 let full_layout_tree = full_layout_tree.borrow();
-                                set_selection_regions(&full_layout_tree, &selection);
+                                set_selection_regions(&full_layout_tree, &page_selection);
                             },
                             FocusTarget::AddressBar => {
-                                ui_state.addressbar.update_selection(&selection);
+                                ui_state.addressbar.update_selection(&window_selection);
                             },
                             FocusTarget::ScrollBlockHori => {
                                 ui_state.current_scroll_x = ui_state.main_scrollbar_hori.scroll(xrel as f32, ui_state.current_scroll_x);
@@ -219,7 +215,7 @@ fn main() -> Result<(), String> {
                                 match component.borrow_mut().deref_mut() {
                                     ui_components::PageComponent::Button(_) => {},
                                     ui_components::PageComponent::TextField(text_field) => {
-                                        text_field.update_selection(&selection);
+                                        text_field.update_selection(&page_selection);
                                     },
                                 }
                             }
@@ -394,8 +390,7 @@ fn main() -> Result<(), String> {
             collect_content_nodes_in_walk_order_for_normal_flow(&full_layout_tree.borrow().root_node, &mut content_nodes_in_selection_order);
             full_layout_tree.borrow_mut().content_nodes_in_selection_order = content_nodes_in_selection_order;
 
-            compute_layout(&full_layout_tree.borrow().root_node, CONTENT_TOP_LEFT_X, CONTENT_TOP_LEFT_Y,
-                           &platform.font_context, false, false, ui_state.regions.content.width);
+            compute_layout(&full_layout_tree.borrow().root_node, &platform.font_context, false, false, ui_state.regions.content.width);
 
             html_parser.document.document_node.borrow_mut().mark_all_as_clean();
         }

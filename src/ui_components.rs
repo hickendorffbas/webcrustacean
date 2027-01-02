@@ -66,8 +66,9 @@ pub fn is_text_cursor_visible(ui_state: &UIState) -> bool {
 pub struct TextField {
     pub id: usize,
 
-    pub x: f32, //NOTE: x and y are the absolute positions in the window, not content positions in the page.
-    pub y: f32, //TODO: we need to make sure x and y are updated when the page is scrolled (for <input> TextFields) and disable / hide them when outside of the window
+    //NOTE: x and y are generally in page space (for components), but can also be in window space (for the addressbar)
+    pub x: f32,
+    pub y: f32,
     pub width: f32,
     pub height: f32,
 
@@ -96,7 +97,7 @@ impl TextField {
     }
 
     pub fn render(&self, ui_state: &UIState, platform: &mut Platform, x_offset: f32, y_offset: f32) {
-        platform.draw_square(self.x - x_offset, self.y - y_offset, self.width, self.height, Color::BLACK, 255);
+        platform.draw_square(self.x + x_offset, self.y + y_offset, self.width, self.height, Color::BLACK, 255);
 
         if self.selection_start_x != self.selection_end_x {
             let start_x = if self.selection_start_x < self.selection_end_x { self.selection_start_x } else { self.selection_end_x };
@@ -104,10 +105,10 @@ impl TextField {
 
             let y_start = self.y + TEXT_FIELD_OFFSET_FROM_BORDER;
             let height = self.height - (TEXT_FIELD_OFFSET_FROM_BORDER * 2.0);
-            platform.fill_rect(start_x - x_offset, y_start - y_offset, end_x - start_x, height, Color::DEFAULT_SELECTION_COLOR, 255);
+            platform.fill_rect(start_x + x_offset, y_start + y_offset, end_x - start_x, height, Color::DEFAULT_SELECTION_COLOR, 255);
         }
 
-        platform.render_text(&self.text, self.x + TEXT_FIELD_OFFSET_FROM_BORDER - x_offset, self.y + TEXT_FIELD_OFFSET_FROM_BORDER - y_offset, &self.font, Color::BLACK);
+        platform.render_text(&self.text, self.x + TEXT_FIELD_OFFSET_FROM_BORDER + x_offset, self.y + TEXT_FIELD_OFFSET_FROM_BORDER + y_offset, &self.font, Color::BLACK);
 
         if self.is_cursor_visible(ui_state) {
             let relative_cursor_position = if self.cursor_text_position == 0 {
@@ -119,8 +120,8 @@ impl TextField {
             let cursor_position = relative_cursor_position + self.x + TEXT_FIELD_OFFSET_FROM_BORDER;
             let cursor_top_bottom_margin = 2.0;
             let cursor_bottom_pos = (self.y + self.height) - cursor_top_bottom_margin;
-            platform.draw_line(Position { x: cursor_position - x_offset, y: self.y + cursor_top_bottom_margin - y_offset},
-                               Position { x: cursor_position - x_offset, y: cursor_bottom_pos - y_offset },
+            platform.draw_line(Position { x: cursor_position + x_offset, y: self.y + cursor_top_bottom_margin + y_offset},
+                               Position { x: cursor_position + x_offset, y: cursor_bottom_pos + y_offset },
                                Color::BLACK);
         }
     }
@@ -312,8 +313,8 @@ const BUTTON_TEXT_OFFSET_FROM_BORDER: f32 = 5.0;
 #[cfg_attr(debug_assertions, derive(Debug))]
 pub struct Button {
     pub id: usize,
-    pub x: f32, //NOTE: x and y are the absolute positions in the window, not content positions in the page.
-    pub y: f32, //TODO: we need to make sure x and y are updated when the page is scrolled (for <input> TextFields) and disable / hide them when outside of the window
+    pub x: f32,
+    pub y: f32,
     pub width: f32,
     pub height: f32,
     pub text: String,
@@ -328,8 +329,8 @@ impl Button {
     }
 
     pub fn render(&self, platform: &mut Platform, x_offset: f32, y_offset: f32) {
-        platform.draw_square(self.x - x_offset, self.y - y_offset, self.width, self.height, Color::BLACK, 255);
-        platform.render_text(&self.text, self.x + BUTTON_TEXT_OFFSET_FROM_BORDER - x_offset, self.y + BUTTON_TEXT_OFFSET_FROM_BORDER - y_offset,
+        platform.draw_square(self.x + x_offset, self.y + y_offset, self.width, self.height, Color::BLACK, 255);
+        platform.render_text(&self.text, self.x + BUTTON_TEXT_OFFSET_FROM_BORDER + x_offset, self.y + BUTTON_TEXT_OFFSET_FROM_BORDER + y_offset,
                              &self.font, Color::BLACK);
     }
 

@@ -22,10 +22,6 @@ use crate::ui_components::{
     TextField
 };
 
-
-pub const CONTENT_TOP_LEFT_X: f32 = 0.0;
-pub const CONTENT_TOP_LEFT_Y: f32 = HEADER_HEIGHT;
-
 pub const HEADER_HEIGHT: f32 = 50.0;
 pub const MIN_CONTENT_HEIGHT: f32 = 100.0;
 
@@ -235,6 +231,15 @@ impl UIState {
         }
     }
 
+    pub fn page_to_window_coordinates(&self, x: f32, y: f32) -> (f32, f32) {
+        return (x - self.current_scroll_x + self.regions.content.x,
+                y - self.current_scroll_y + self.regions.content.y)
+    }
+
+    pub fn window_to_page_coordinates(&self, x: f32, y: f32) -> (f32, f32) {
+        return (x + self.current_scroll_x - self.regions.content.x,
+                y + self.current_scroll_y - self.regions.content.y)
+    }
 }
 
 pub fn render_ui(platform: &mut Platform, ui_state: &mut UIState) {
@@ -291,8 +296,8 @@ pub fn handle_left_click(ui_state: &mut UIState, x: f32, y: f32, full_layout: &F
             return NavigationAction::new_none();
         },
         Some(UiRegionType::Content) => {
-            let page_relative_mouse_y = y + ui_state.current_scroll_y;
-            return full_layout.root_node.borrow().click(x, page_relative_mouse_y, document);
+            let (page_relative_mouse_x, page_relative_mouse_y) = ui_state.window_to_page_coordinates(x, y);
+            return full_layout.root_node.borrow().click(page_relative_mouse_x, page_relative_mouse_y, document);
         },
         Some(UiRegionType::ScrollbarVert) | Some(UiRegionType::ScrollbarHori) | Some(UiRegionType::ScrollbarCorner) | Some(UiRegionType::Devtools) | None => {
             return NavigationAction::new_none();
@@ -325,11 +330,13 @@ pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>,
             }
         },
         Some(UiRegionType::Content) => {
+            let (page_x, page_y) = ui_state.window_to_page_coordinates(x, y);
+
             root_layout_node.borrow_mut().reset_selection();
 
             let mut component_found = false;
 
-            let possible_dom_node = root_layout_node.borrow().find_dom_node_at_position(x, y + ui_state.current_scroll_y);
+            let possible_dom_node = root_layout_node.borrow().find_dom_node_at_position(page_x, page_y);
             if possible_dom_node.is_some() {
                 let dom_node = possible_dom_node.unwrap();
                 let borr_dom_node = dom_node.borrow();
@@ -347,7 +354,7 @@ pub fn handle_possible_ui_mouse_down(root_layout_node: &Rc<RefCell<LayoutNode>>,
                         PageComponent::Button(_) => { },
                         PageComponent::TextField(text_field) => {
                             any_text_field_has_focus = true;
-                            text_field.mouse_down(x, y, had_focus);
+                            text_field.mouse_down(page_x, page_y, had_focus);
                         },
                     }
                 }

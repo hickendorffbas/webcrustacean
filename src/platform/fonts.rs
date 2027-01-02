@@ -26,7 +26,10 @@ pub struct Font {
 }
 impl Font {
     pub fn default() -> Font {
-        return Font { face: FontFace::TimesNewRomanRegular, bold: false, italic: false, size: 18 };
+        return Font::default_with_formatting(false, false, 18);
+    }
+    pub fn default_with_formatting(bold: bool, italic: bool, size: u16) -> Font {
+        return Font { face: FontFace::TimesNewRomanRegular, bold, italic, size };
     }
     pub fn to_font_key(&self) -> FontKey {
         return FontKey { face: self.face.clone(), bold: self.bold, italic: self.italic };

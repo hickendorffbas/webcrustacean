@@ -4,6 +4,7 @@ use std::sync::Mutex;
 use crate::MAX_DEV_TOOL_LOG_ENTRIES;
 
 
+#[derive(Copy, Clone)]
 pub enum DevToolLogCategory {
     Network,
     Html,
@@ -23,6 +24,7 @@ impl Display for DevToolLogCategory {
 }
 
 
+#[derive(Copy, Clone)]
 pub enum DevToolLogLevel {
     Error,
     Warning,
@@ -40,10 +42,10 @@ impl Display for DevToolLogLevel {
 }
 
 
-struct DevToolLogEntry {
-    category: DevToolLogCategory,
-    level: DevToolLogLevel,
-    message: String,
+pub struct DevToolLogEntry {
+    pub category: DevToolLogCategory,
+    pub level: DevToolLogLevel,
+    pub message: String,
 }
 
 
@@ -72,6 +74,22 @@ pub fn log(category: DevToolLogCategory, level: DevToolLogLevel, message: String
     DEV_TOOL_LOG.lock().unwrap().add(category, level, message);
 }
 
+
 pub fn clear() {
     DEV_TOOL_LOG.lock().unwrap().clear();
+}
+
+
+pub fn newest_entries(max_amount: usize) -> (Vec<DevToolLogEntry>, usize) {
+    let mut copies = Vec::new();
+    let log = DEV_TOOL_LOG.lock().unwrap();
+    for item in log.entries.iter().rev().take(max_amount) {
+        copies.push(DevToolLogEntry {
+            category: item.category,
+            level: item.level,
+            message: item.message.chars().take(300).map(|c| if c == '\n' { ' ' } else { c }).collect::<String>(),
+        })
+    }
+
+    return (copies, log.entries.len());
 }

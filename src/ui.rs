@@ -4,10 +4,12 @@ use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::color::Color;
+use crate::devtools;
 use crate::dom::Document;
 use crate::layout::{FullLayout, LayoutNode};
 use crate::navigation::{History, NavigationAction};
 use crate::network::url::Url;
+use crate::platform::fonts::Font;
 use crate::platform::{
     KeyCode,
     Platform,
@@ -31,6 +33,8 @@ pub const UI_BASIC_COLOR: Color = Color::new(212, 208, 200);
 pub const UI_BASIC_DARKER_COLOR: Color = Color::new(116, 107, 90);
 
 pub const SCROLLBARS_WIDTH: f32 = 20.0;
+pub const DEV_TOOL_ROW_HEIGHT: f32 = 18.0;
+pub const DEV_TOOL_TITLE_ROW_HEIGHT: f32 = 24.0;
 
 
 #[cfg_attr(debug_assertions, derive(Debug))]
@@ -242,6 +246,10 @@ pub fn render_ui(platform: &mut Platform, ui_state: &mut UIState) {
     //render the box on the right bottom that is between the 2 scrollbars
     platform.fill_rect(ui_state.regions.scrollbar_corner.x, ui_state.regions.scrollbar_corner.y,
                        ui_state.regions.scrollbar_corner.width, ui_state.regions.scrollbar_corner.height, UI_BASIC_COLOR, 255);
+
+    if ui_state.devtools_panel.open {
+        render_devtools(platform, ui_state);
+    }
 }
 
 
@@ -438,4 +446,28 @@ fn render_spinner(platform: &mut Platform, ui_state: &UIState) {
     if number_of_blocks > 2 {
         platform.fill_rect(spinner_x_pos + (block_spacing * 2.0), spinner_y_pos, block_size, block_size, Color::BLACK, 255);
     }
+}
+
+
+fn render_devtools(platform: &mut Platform, ui_state: &UIState) {
+    let devtools_region = &ui_state.regions.devtools;
+    platform.set_clip_rect(devtools_region.x, devtools_region.y, devtools_region.width, devtools_region.height);
+
+    let amount_of_rows = ((devtools_region.height - DEV_TOOL_TITLE_ROW_HEIGHT) / DEV_TOOL_ROW_HEIGHT).floor() as usize;
+    let (items, total_items_count) = devtools::newest_entries(amount_of_rows);
+
+    let font = Font::default_with_formatting(false, false, 14);
+    let font_bold = Font::default_with_formatting(true, false, 20);
+
+    platform.fill_rect(devtools_region.x, devtools_region.y, devtools_region.width, 1.0, Color::BLACK, 255);
+    platform.render_text(&format!("Log messages ({total_items_count})"), 50.0, devtools_region.y, &font_bold, Color::BLACK);
+
+    let mut item_idx = 0;
+    for item in items {
+        let y = devtools_region.y + DEV_TOOL_TITLE_ROW_HEIGHT + (item_idx as f32 * DEV_TOOL_ROW_HEIGHT);
+        platform.render_text(&item.message, 50.0, y, &font, Color::BLACK);
+        item_idx += 1;
+    }
+
+    platform.clear_clip_rect();
 }

@@ -35,6 +35,7 @@ pub enum JsAstStatement {
     ForEach(JsAstForEach),
     TryCatch(JsAstTryCatch),
     Throw(JsAstThrow),
+    Block(Script),
 }
 impl JsAstStatement {
     pub fn execute(&self, js_interpreter: &mut JsInterpreter) -> bool {
@@ -65,6 +66,7 @@ impl JsAstStatement {
             JsAstStatement::ForEach(for_statement) => { return for_statement.execute(js_interpreter); },
             JsAstStatement::TryCatch(try_catch) => { return try_catch.execute(js_interpreter); },
             JsAstStatement::Throw(throw) => { return throw.execute(js_interpreter); },
+            JsAstStatement::Block(block_script) => { return js_interpreter.run_script(block_script); },
         }
         return true;
     }

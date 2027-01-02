@@ -204,6 +204,11 @@ fn parse_statement(tokens: &Vec<JsTokenWithLocation>, parser_state: &mut ParserS
         JsToken::Semicolon => {
             parser_state.next();
             return ParseResult::Ok(None);
+        },
+        JsToken::OpenBrace => {
+            parser_state.next();
+            let script = parse_script(tokens, parser_state)?;
+            return ParseResult::Ok(Some(JsAstStatement::Block(script)));
         }
         _ => {},
     }

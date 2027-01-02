@@ -746,3 +746,8 @@ fn test_logical_or_assignment_only_assigns_when_falsy() {
 fn test_array_destructuring_with_skipped_element() {
     assert_js(r#"var s; [,s] = [1, 2]; tester.export(s);"#, JsValue::Number(2.0));
 }
+
+#[test]
+fn test_standalone_block_statement() {
+    assert_js(r#"var a = 3; { let b = a + 4; a = b * 2; } tester.export(a);"#, JsValue::Number(14.0));
+}
